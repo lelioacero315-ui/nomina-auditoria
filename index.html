@@ -51,6 +51,9 @@ tbody tr:hover{background:#F7FAFB}
 .chip .i{width:12px;height:12px}
 .chip.ok{background:var(--greenBg);color:var(--green)}.chip.bad{background:var(--redBg);color:var(--red)}.chip.info{background:var(--amberBg);color:var(--amber)}
 .delta.pos{color:var(--red)}.delta.neg{color:var(--amber)}.delta.zero{color:#9aa7b2}
+.sub-mn{display:block;font-size:10px;line-height:1.2;color:#8a95a3;font-weight:400}
+td.mn.adv{color:#B26A00}td.mn.adv .sub-mn{color:#B26A00}
+td.mn.neg .sub-mn{color:inherit;opacity:.75}
 .vcard{display:flex;gap:14px;align-items:flex-start;padding:15px 17px}
 .vicon{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:none}
 .vicon .i{width:20px;height:20px}
@@ -136,7 +139,7 @@ var XLSX={};function make_xlsx_lib(a){a.version="0.18.5",a.style_version="1.2.0"
  *  ✓ Limpieza de marca de agua KACTUS (caracteres sueltos + inline)
  *  ✓ Extracción exacta de todos los conceptos por código
  *  ✓ Dos regímenes: Empleados Públicos / Trabajadores Oficiales SINTRADECARE
- *  ✓ SINTRADECARE: prima clima (2 SMLMV), prima semestral (1 SMLMV),
+ *  Trabajadores Oficiales: reglas de conceptos derivadas de la nómina 2026 (sin texto de convención)
  *                   BSP especial (50%/año), auxilio alimentación no salarial
  *  ✓ Base retención = Σ Prototipo 102 KACTUS (excluye 102, 119)
  *  ✓ Conciliación PILA restaurada con grupos Salud/Pensión/ARL/Parafiscales
@@ -158,9 +161,9 @@ var XLSX={};function make_xlsx_lib(a){a.version="0.18.5",a.style_version="1.2.0"
  *
  * Al cambiar la aplicacion hay que subir APP_VER y APP_FECHA.
  * ======================================================================= */
-var APP_VER='5.9';
-var APP_FECHA='24/11/2026';
-var APP_NOTA='Sustentación de retención para cualquier servidor';
+var APP_VER='5.16';
+var APP_FECHA='03/12/2026';
+var APP_NOTA='Prima de navidad de oficiales: el concepto 108 entra por el derecho causado cuando hay vacaciones pendientes de liquidar; el modelo sube a 26 de 32';
 
 /* =========================================================================
  * PARÁMETROS NORMATIVOS 2026
@@ -169,7 +172,7 @@ var DEFAULT_P={
   smlmv:1750905, aux:249095, uvt:52374, uvt25:49799,
   saludT:0.04, saludE:0.085, penT:0.04, penE:0.12,
   arl:0.0696, ccf:0.04, sena:0.005, icbf:0.03, esap:0.005, men:0.01,
-  topeIBC:25, topeFSP:4, n790:12, pctRE:0.25,
+  topeIBC:25, topeFSP:4, n790:12, pctRE:0.25, modoCupo:true,
   bspBase:2968262, bspT1:0.53, bspT2:0.38,
   tol:100, tolPILA:5000
 };
@@ -706,9 +709,115 @@ function retP1(bg,uvt){
   return Math.max(0, Math.round(r*uvt/1000)*1000);
 }
 
-function depura(baseRet,sT,pT,fsp,P){
+/* ── Cupo anual de renta exenta: 790 UVT POR AÑO, no por mes ───────────────
+   El numeral 10 del articulo 206 del E.T. limita la renta exenta del 25%
+   "anualmente a 790 UVT". El tope mensual de 240 UVT que existia antes quedo
+   derogado por la Ley 2277 de 2022, y el Concepto DIAN 3966 de 2023 confirma
+   que lo que hay que observar es "su limite anual en los pagos realizados a
+   cada persona natural".
+
+   Se verifico contra doce corridas de nomina de 2026 que KACTUS reconoce el
+   25% completo en cada periodo hasta agotar el cupo del ano, y que en el mes
+   de agotamiento aplica el saldo parcial. Prorratear 790/12 produce falsos
+   positivos todos los meses, sobre todo en los periodos con primas.
+
+   cupoConsumido suma la renta exenta ya aplicada en los meses archivados del
+   mismo ano gravable, anteriores al periodo activo.                          */
+/* Parámetros de trabajadores oficiales derivados de las prenóminas 2026.
+ * No provienen del texto de la convención: ver el bloque de verificación. */
+/* =========================================================================
+ * DECRETO 0077 DEL 7 DE ABRIL DE 2026 — ESCALA SALARIAL DE EMPLEADOS PÚBLICOS
+ *
+ * Incremento del 7% (IPC total 2025 certificado por el DANE en 5,1% más 1,9
+ * puntos acordados en el pliego sindical de 2025), con efectos fiscales
+ * retroactivos al 1 de enero de 2026. El retroactivo de enero a marzo se pagó
+ * en la corrida de abril por el concepto 146.
+ *
+ * Verificado contra la nómina: los 222 salarios básicos de noviembre coinciden
+ * uno a uno con esta tabla. Los trabajadores oficiales no aparecen en ella y
+ * subieron 8,500%, punto y medio por encima: ese diferencial sale de la
+ * convención, no del decreto, que en su propio título se dirige a los
+ * empleados públicos del nivel central.
+ * ===================================================================== */
+var DEC_0077={
+  fecha:'07/04/2026', incrementoPU:0.07, incrementoTO:0.085,
+  niveles:{
+    'Directivo':   [12894037,13390863,13935765,14140714,14676786,15107794,15642611,16575334,17448669,18249487],
+    'Asesor':      [11910624,12506615,12879306,13534473,14235938,14451709,14920145,15369234,15946633,17448669],
+    'Profesional': [8306964,8623424,8826573,9025196,9269089,9941656,10009243,10137309,10220898,10581183],
+    'Técnico':     [4150654,4271774,4519359,4655179,4659967,4722909,4769641,4774207,4781621,4789498],
+    'Asistencial': [2969751,3129916,3227813,3272300,3434180,3654949,3841823,3909226,4006084,4129662]
+  }
+};
+var _ESC0077=null;
+function escalaIndice(){
+  if(_ESC0077) return _ESC0077;
+  _ESC0077={};
+  Object.keys(DEC_0077.niveles).forEach(function(niv){
+    DEC_0077.niveles[niv].forEach(function(v,i){
+      if(!_ESC0077[v]) _ESC0077[v]={nivel:niv, grado:i+1};
+    });
+  });
+  return _ESC0077;
+}
+/* Devuelve {nivel,grado} si el salario está en la escala, o null. */
+function gradoEscala(sal){
+  if(!sal) return null;
+  return escalaIndice()[Math.round(sal)]||null;
+}
+
+var TO_FIJO_104=293932, TO_FIJO_106=254996;
+var TO_ESCALA_111=[0,0.032,0.07,0.09,0.12];
+
+function cupoAnual(P){ return 790*P.uvt; }
+
+function claveActiva(){
+  /* S.computed no existe mientras recompute esta corriendo: el periodo del
+     archivo en pantalla se lee de S.data, que si esta disponible. */
+  var per=(S.data&&S.data.periodo)||(S.computed&&S.computed.periodo)||null;
+  return per?clavePeriodo(per):null;
+}
+
+/* Una clave puede traer sufijo (#2, #3) cuando el mes tiene mas de una corrida:
+   la nomina regular y, por ejemplo, la de prima. Ambas consumen cupo. */
+function mesDeClave(k){ return String(k).slice(0,7); }
+
+function cuentaCupo(k,act){
+  if(k===act) return false;                        /* el periodo en pantalla no se cuenta */
+  var mk=mesDeClave(k), ma=mesDeClave(act);
+  if(mk.slice(0,4)!==ma.slice(0,4)) return false;  /* el cupo se reinicia cada ano */
+  return mk<ma || mk===ma;                         /* meses anteriores u otra corrida del mismo mes */
+}
+
+function cupoConsumido(cedula){
+  if(!S.historico) return 0;
+  var act=claveActiva();
+  if(!act) return 0;
+  var ced=String(cedula), acc=0;
+  Object.keys(S.historico).forEach(function(k){
+    if(!cuentaCupo(k,act)) return;
+    var h=S.historico[k];
+    if(h&&h.ret&&h.ret[ced]) acc+=(h.ret[ced].e||0);
+  });
+  return acc;
+}
+
+/* Meses del ano archivados antes del periodo activo: sirve para advertir
+   cuando el acumulado esta incompleto y el saldo no es confiable. */
+function mesesCupo(){
+  if(!S.historico) return [];
+  var act=claveActiva();
+  if(!act) return [];
+  return Object.keys(S.historico).filter(function(k){
+    return cuentaCupo(k,act) && S.historico[k].ret;
+  }).sort();
+}
+
+function depura(baseRet,sT,pT,fsp,P,cupoDisp){
   var sub=Math.max(0,baseRet-sT-pT-fsp);
-  var reTeo=sub*P.pctRE, tope=(790/P.n790)*P.uvt;
+  var reTeo=sub*P.pctRE;
+  /* cupoDisp es el saldo del cupo anual. Si no se pasa, se usa el prorrateo. */
+  var tope=(cupoDisp===undefined||cupoDisp===null)?(790/P.n790)*P.uvt:cupoDisp;
   var re=Math.min(reTeo,tope), bg=Math.max(0,sub-re);
   return{sub,reTeo,tope,re,bg};
 }
@@ -828,7 +937,14 @@ function calcEmpleado(e,P){
      restarlas dejan de reproducirse 16 casos que hoy cuadran al peso, lo que
      confirma que el sistema no las aplica. Los importes quedan disponibles
      para contrastar la base normativa alternativa en el libro de Excel. */
-  var dep=depura(baseRet,aportesRet,0,0,P);
+  var cupoTot=cupoAnual(P);
+  var cupoPrev=P.modoCupo?cupoConsumido(e.cedula):0;
+  var cupoDisp=P.modoCupo?Math.max(0,cupoTot-cupoPrev):null;
+  var dep=depura(baseRet,aportesRet,0,0,P,cupoDisp);
+  dep.cupoAnual=cupoTot;
+  dep.cupoPrev=cupoPrev;
+  dep.cupoDisp=P.modoCupo?cupoDisp:null;
+  dep.cupoSaldo=P.modoCupo?Math.max(0,cupoTot-cupoPrev-dep.re):null;
   dep.aportes=aportesRet;
   dep.ded387Salud=d387.salud;
   dep.exentaVol=d387.exenta;
@@ -884,12 +1000,58 @@ function calcEmpleado(e,P){
   var excesoLib   = alertaLib ? dVolunt-topeLib      : 0;
   var excesoEmb   = alertaEmb ? dEmbargo-topeEmbCivil: 0;
 
-  /* TO (Trabajadores Oficiales) SINTRADECARE */
-  var primaClima=0, primaSemestral=0, bspTO=0;
+  /* =====================================================================
+   * TRABAJADORES OFICIALES — verificación de conceptos
+   *
+   * Las reglas de abajo NO vienen del texto de la convención: se derivaron
+   * de las once prenóminas mensuales de 2026 y de la corrida de prima de
+   * servicios, y cada una se cumple sin una sola excepción en los 32-33
+   * servidores de la planta. Mientras no se confirme el articulado, lo que
+   * la app hace es comparar lo que KACTUS pagó contra la regla observada
+   * y marcar la diferencia. No liquida, verifica.
+   *
+   *   104  monto fijo mensual de $293.932, igual para todos, prorrateable
+   *        por dias/30 (verificado: 8 dias = $78.382 exacto)
+   *   106  monto fijo mensual de $254.996, misma mecanica
+   *   111  escala discreta sobre el salario basico: 3,20% / 7% / 9% / 12%
+   *   114  50,00% exacto del salario basico (se paga por aniversario)
+   *   117  100,00% exacto del salario basico, unicamente en junio
+   *   112  35,00% exacto del salario basico, unicamente en junio
+   *   110  solo en corrida aparte, 1,0556 a 1,2043 veces el basico, con
+   *        15 valores distintos: lleva factores adentro, no es un %
+   * ===================================================================== */
+  var toVerif=null, toFrac=null;
   if(e.regimen==='oficial'){
-    primaClima=P.smlmv*2;       /* Art.6 Convención — 2 SMLMV */
-    primaSemestral=P.smlmv;     /* 1 SMLMV jun y dic */
-    bspTO=e.c['101']*0.50;      /* 50% salario/año (simplificado mensual) */
+    var sb=e.salariaBasico||e.c['101']||0;
+    toVerif=[];
+    /* El concepto 104 es un monto fijo mensual. Dividirlo por ese fijo da la
+     * fracción de mes que KACTUS liquidó, y esa fracción sale en días enteros
+     * (observados: 7, 8, 20, 23, 27 y 30). Con ella se verifican los demás
+     * sin depender de ningún campo de días del PDF. */
+    if(e.c['104']!==undefined&&e.c['104']!==null&&TO_FIJO_104>0){
+      toFrac=e.c['104']/TO_FIJO_104;
+    }
+    function _vto(cod,esp,regla,tol){
+      var pag=e.c[cod];
+      if(pag===undefined||pag===null||esp===null) return;
+      var d=pag-esp;
+      toVerif.push({cod:cod,pagado:pag,esperado:esp,dif:d,regla:regla,
+                    ok:Math.abs(d)<=(tol===undefined?2:tol)});
+    }
+    var f=toFrac;
+    _vto('106', f===null?null:Math.round(TO_FIJO_106*f),
+         'fijo $'+TO_FIJO_106.toLocaleString('es-CO')+' x la misma fracción de mes del 104');
+    if(e.c['111']!==undefined&&e.c['111']!==null&&sb>0&&f){
+      var r111=e.c['111']/(sb*f), mejor=null;
+      TO_ESCALA_111.forEach(function(t){
+        if(mejor===null||Math.abs(r111-t)<Math.abs(r111-mejor)) mejor=t;
+      });
+      _vto('111', Math.round(sb*mejor*f),
+           'escala '+(mejor*100).toFixed(2).replace('.',',')+'% del básico x la fracción de mes');
+    }
+    _vto('114', Math.round(sb*0.50), '50,00% del salario básico (sin prorrateo)');
+    _vto('117', Math.round(sb*1.00), '100,00% del salario básico (sin prorrateo)');
+    _vto('112', Math.round(sb*0.35), '35,00% del salario básico (sin prorrateo)');
   }
 
   return{
@@ -899,7 +1061,7 @@ function calcEmpleado(e,P){
     dAlimentos,dEmbargo,dVolunt,topeAlim,topeEmbCivil,
     alertaAlim,alertaEmb,excesoLib,excesoEmb,
     fspDet:fspDetalle(ibcSS,P.smlmv), diasCot:diasCot,
-    primaClima,primaSemestral,bspTO
+    toVerif:toVerif, toFrac:toFrac
   };
 }
 
@@ -1029,11 +1191,15 @@ function instantanea(){
       b:Math.round(r.norma.baseRet||0),   /* base Prototipo 102 */
       g:Math.round(d.bg||0),              /* base gravable depurada */
       a:Math.round(d.aportes||0),         /* aportes obligatorios */
-      e:Math.round(d.re||0),              /* renta exenta */
+      e:Math.round(d.re||0),              /* renta exenta aplicada en el mes */
+      k:Math.round(d.cupoSaldo===null||d.cupoSaldo===undefined?-1:d.cupoSaldo),
       t:Math.round(r.totDev||0),          /* devengado del mes */
-      /* El procedimiento se reconoce por el diagnóstico: el campo CANTIDAD del
-         concepto 513 es lo que KACTUS usa para marcar el Procedimiento 2. */
-      p:(r.diag&&/P2/.test(r.diag.cod))?'2':'1',
+      /* El procedimiento se lee del campo CANTIDAD del concepto 513 (o del 511
+         en las corridas de prima), que es el dato de origen: valor entero igual
+         a una tarifa marginal del Art. 383 = Procedimiento 1; valor decimal =
+         porcentaje fijo certificado del Procedimiento 2. */
+      p:procDeTarifa(r.q513),
+      q:(r.q513===null||r.q513===undefined)?null:r.q513,
       v:r.nov,
       c:cpt
     };
@@ -1052,12 +1218,27 @@ function instantanea(){
   };
 }
 
+/* Si el mes ya tiene una corrida archivada y esta viene de OTRO archivo, se
+   guarda aparte con sufijo en vez de reemplazarla. Es el caso de la nomina de
+   prima, que cae en el mismo periodo que la nomina regular y tambien consume
+   cupo de renta exenta: pisarla dejaria el acumulado corto. */
 function guardarEnHistorico(){
   var snap=instantanea();
   if(!snap) return false;
   if(!S.historico) S.historico={};
-  S.historico[snap.clave]=snap;
-  return snap.clave;
+  var k=snap.clave, prev=S.historico[k];
+  if(prev && prev.archivo && snap.archivo && prev.archivo!==snap.archivo){
+    var n=2;
+    while(S.historico[snap.clave+'#'+n]){
+      if(S.historico[snap.clave+'#'+n].archivo===snap.archivo) break;
+      n++;
+    }
+    k=snap.clave+'#'+n;
+    snap.corridaExtra=true;
+    snap.etiqueta=snap.etiqueta+' · corrida '+n;
+  }
+  S.historico[k]=snap;
+  return k;
 }
 
 /* Procesa un PDF y lo archiva en el histórico del régimen indicado, sin
@@ -2274,9 +2455,83 @@ function deduccion387(e,ingBruto,P){
  * DIAGNÓSTICO DE RETENCIÓN — explica la causa de cada diferencia
  * Basado en el barrido de la nómina de junio 2026 (227 empleados):
  *   · El campo CANTIDAD del concepto 513 revela el método usado por KACTUS.
- *   · KACTUS NO aplica el tope mensual de renta exenta (790/12 UVT).
+ *   · El cupo de renta exenta es ANUAL (790 UVT) y se arrastra mes a mes.
  * ======================================================================= */
+/* Conceptos no ordinarios: su presencia explica buena parte de las
+   liquidaciones que el modelo no reproduce. */
+/* Solo se nombran los conceptos verificados contra liquidaciones que reproducen
+   al peso. Los demás se muestran por su código: inventarles nombre lleva a leer
+   mal los datos. Los nombres de la convención SINTRADECARE no se aplican a los
+   archivos de empleados públicos, porque la convención rige únicamente para los
+   trabajadores oficiales. */
+var CPT_NO_ORDINARIO={
+  '107':'sueldo en vacaciones','108':'prima de vacaciones','110':'prima de servicios',
+  '113':'prima de navidad','114':'bonificación por servicios prestados',
+  '146':'ajuste de sueldo','163':'cesantías e intereses',
+  '148':'concepto 148','155':'concepto 155','118':'concepto 118','156':'concepto 156',
+  '141':'concepto 141','139':'concepto 139','190':'concepto 190'
+};
+
 var TARIFAS_383=[19,28,33,35,37,39];
+
+/* Procedimiento a partir de la CANTIDAD del concepto 513: entero coincidente
+   con una tarifa marginal de la tabla del Art. 383 = Procedimiento 1; decimal
+   = porcentaje fijo certificado del Procedimiento 2. */
+function procDeTarifa(q){
+  if(q===null||q===undefined) return '';
+  return (Number.isInteger(q)&&TARIFAS_383.indexOf(q)>=0)?'1':'2';
+}
+
+/* ── Permanencia del procedimiento durante el año gravable ─────────────────
+   El procedimiento lo elige el agente retenedor y debe mantenerse todo el año
+   gravable; el cambio solo rige desde enero del año siguiente (Concepto DIAN
+   1564 de 2018, descriptor 2.12). Un sistema que lo determina solo al cerrar
+   el semestre reproduce esta situación cada vigencia.
+
+   El control recorre las corridas archivadas del año más la que está en
+   pantalla y marca al servidor que aparezca liquidado por los dos. */
+function consistenciaProcedimiento(){
+  if(!S.computed) return null;
+  var act=claveActiva();
+  if(!act) return null;
+  var anio=String(act).slice(0,4), seq={};
+
+  function anota(clave,etiqueta,ced,proc,tarifa){
+    if(!proc) return;
+    var k=String(ced);
+    if(!seq[k]) seq[k]={cedula:k,nombre:'',pasos:[]};
+    seq[k].pasos.push({clave:clave,etiqueta:etiqueta,p:proc,q:tarifa});
+  }
+  Object.keys(S.historico||{}).sort().forEach(function(clave){
+    if(String(clave).slice(0,4)!==anio||clave===act) return;
+    var h=S.historico[clave];
+    if(!h||!h.ret) return;
+    Object.keys(h.ret).forEach(function(ced){
+      var x=h.ret[ced];
+      anota(clave,h.etiqueta||clave,ced,x.p||procDeTarifa(x.q),x.q);
+      if(seq[ced]&&!seq[ced].nombre) seq[ced].nombre=x.n||'';
+    });
+  });
+  S.computed.rows.forEach(function(r){
+    anota(act,etiquetaPeriodo(act),r.cedula,procDeTarifa(r.q513),r.q513);
+    var k=String(r.cedula);
+    if(seq[k]) seq[k].nombre=r.nombre;
+  });
+
+  var filas=[];
+  Object.keys(seq).forEach(function(k){
+    var e=seq[k];
+    e.pasos.sort(function(a,b){ return a.clave<b.clave?-1:1; });
+    var usados={};
+    e.pasos.forEach(function(x){ usados[x.p]=true; });
+    if(Object.keys(usados).length>1) filas.push(e);
+  });
+  filas.sort(function(a,b){ return String(a.nombre).localeCompare(String(b.nombre),'es'); });
+  var corridas=Object.keys(S.historico||{}).filter(function(c){
+    return String(c).slice(0,4)===anio&&c!==act&&S.historico[c].ret; }).length+1;
+  return {filas:filas, corridas:corridas, anio:anio,
+          evaluados:Object.keys(seq).length};
+}
 
 function diagnosticarRetencion(e,n,P){
   /* Antes de diagnosticar, el bloque debe cuadrar contra su propio TOTAL
@@ -2292,12 +2547,17 @@ function diagnosticarRetencion(e,n,P){
         '. Es probable que se le hayan atribuido conceptos de otro servidor por un encabezado '+
         'no reconocido en el PDF. Verifique los bloques contiguos.'};
   }
-  var rep=e.c['513']||0;
+  var rep=(e.c['513']||0)+(e.c['511']||0);
   var q=e.q513;
   var sub=n.dep.sub;
-  var topeRE=(790/P.n790)*P.uvt;
-  var bgTope = sub-Math.min(sub*P.pctRE,topeRE);
+  var topeRE=790*P.uvt;            /* cupo ANUAL del año gravable */
+  /* bgTope es la base que ya trae la depuración: la renta exenta aplicada allí
+     está limitada al saldo del cupo, no recalculada aquí. bgPleno es la base
+     que resultaría de dar el 25% completo, que es lo que se compara cuando se
+     sospecha que el sistema no observó el límite. */
+  var bgTope = n.dep.bg;
   var bgPleno= sub-sub*P.pctRE;
+  var cupoDisp=(n.dep.cupoDisp===null||n.dep.cupoDisp===undefined)?topeRE:n.dep.cupoDisp;
 
   function mil(v){ return Math.round(v/1000)*1000; }
 
@@ -2348,8 +2608,11 @@ function diagnosticarRetencion(e,n,P){
       return {cod:'OK_P2',etiq:'Conforme (Proc.2)',dif:0,
         nota:'Procedimiento 2 con porcentaje fijo del '+q+'% aplicado correctamente sobre la base depurada. Reproduce el valor retenido al peso.'};
     if(Math.abs(cPleno-rep)<=2000)
-      return {cod:'SIN_TOPE_RE',etiq:'Renta exenta sin tope',dif:cTope-rep,
-        nota:'KACTUS aplicó el 25% de renta exenta SIN limitarlo al tope mensual de '+cop(topeRE)+' (790 UVT anuales ÷ 12, Art. 206-10 ET). Esto produce una sub-retención de '+cop(cTope-rep)+' en el mes. Verificar la parametrización del tope en el sistema.'};
+      return {cod:'SIN_TOPE_RE',etiq:'Renta exenta sobre el cupo',dif:cTope-rep,
+        nota:'KACTUS aplicó el 25% completo ('+cop(sub*P.pctRE)+') cuando del cupo anual de 790 UVT '+
+          'solo quedaban '+cop(cupoDisp)+'. La diferencia en retención es de '+cop(cTope-rep)+'. '+
+          'Antes de reportarlo verifique que estén archivados todos los meses del año anteriores a este: '+
+          'si falta alguno, el consumo del cupo queda subestimado y esta alerta es un falso positivo.'};
     var bgImpl=rep/(q/100);
     var difBase=sub-bgImpl/(1-P.pctRE);
     if(e.nov&&e.nov!=='NORMAL')
@@ -2388,13 +2651,40 @@ function recompute(){
   var baseSS=0, baseParaf=0;
 
   emps.forEach(function(e){
+    /* Una corrida de prima trae la retencion en el concepto 511 y no en el 513.
+       Si no se lee, todos los servidores de esa corrida salen como "falta
+       retencion" y la cifra liquidada se reporta en cero. */
+    if((e.c['513']===undefined||e.c['513']===null)&&e.c['511']!==undefined
+       &&(e.q513===null||e.q513===undefined)&&e.q511!==undefined){
+      e.q513=e.q511; e.corridaPrima=true;
+    }
     var n=calcEmpleado(e,P);
-    var retRep=e.c['513']||0;
+    var retRep=(e.c['513']||0)+(e.c['511']||0);
     var ssRep=(e.c['500']||0)+(e.c['501']||0)+(e.c['502']||0);
     var ssNorm=n.sT+n.pT+n.fsp;
     var ssDif=ssNorm-ssRep;
 
     var diag=diagnosticarRetencion(e,n,P);
+    /* El barrido de doce corridas de 2026 (1.466 liquidaciones con retención)
+       mostró que el 9,2% no se reproduce con el modelo, y que en esos casos
+       predominan los períodos con vacaciones o primas: prima de vacaciones en
+       el 28%, bonificación de recreación en el 28%, sueldo en vacaciones en el
+       22%. No obedecen a una regla común —en unos la exención implícita queda
+       por debajo del 25% y en otros por encima del 40% del Art. 388—, así que
+       no se corrigen por fórmula: hay que mirarlos uno por uno. La nota los
+       señala para que quien revise sepa por dónde empezar. */
+    if(diag&&/^REV_P/.test(diag.cod||'')){
+      var noOrd=Object.keys(e.c||{}).filter(function(k){
+        return CPT_NO_ORDINARIO[k]&&e.c[k];
+      }).map(function(k){ return CPT_NO_ORDINARIO[k]; });
+      if(noOrd.length){
+        diag.nota=(diag.nota||'')+' El período trae '+enumera(noOrd)+
+          '. En los períodos con vacaciones o primas la depuración de KACTUS no siempre '+
+          'reproduce el modelo: revise el tratamiento de esos conceptos antes de reportar '+
+          'la diferencia.';
+        diag.conVacPrima=true;
+      }
+    }
     var conforme=(diag.cod.indexOf('OK_')===0||diag.cod==='NO_APLICA');
     var retEst=conforme?'✓ '+diag.etiq:'✗ '+diag.etiq;
     if(conforme){ if(diag.cod==='OK_P2') retP2OK++; else retP1OK++; } else retRev++;
@@ -2416,7 +2706,8 @@ function recompute(){
       dependencia:e.dependencia, regimen:e.regimen||S.regimen,
       salBasico:e.salariaBasico, totDev:e.totDev, totDesc:e.totDesc, totNeto:e.totNeto,
       nov:e.nov||'NORMAL', c:e.c, norma:n, q513:e.q513, q:e.q||{}, diag:diag,
-      retRep, retEst, ssRep, ssDif, ssNorm
+      retRep, retEst, ssRep, ssDif, ssNorm,
+      corridaPrima:!!e.corridaPrima, q511:e.q511
     });
   });
 
@@ -2653,6 +2944,9 @@ function parseLines(lines){
          decimal (5,41) = % fijo del Procedimiento 2 · entero (19/28/33/35/37/39)
          = tarifa marginal del Art. 383, es decir Procedimiento 1. */
       if(cod==='513'&&cv[3]) cur.q513=parseFloat(String(cv[3]).replace(/\./g,'').replace(',','.'));
+      /* El concepto 511 es la retencion de las corridas de prima, que se liquidan
+         aparte de la nomina del mes. Trae su propia tarifa en el mismo campo. */
+      if(cod==='511'&&cv[3]) cur.q511=parseFloat(String(cv[3]).replace(/\./g,'').replace(',','.'));
       /* Cantidad (días) por concepto: necesaria para prorratear el piso de IBC */
       if(cv[3]){
         var qv=parseFloat(String(cv[3]).replace(/\./g,'').replace(',','.'));
@@ -3269,9 +3563,11 @@ function exportActaResumen(){
     sec('5. ANÁLISIS DE RETENCIÓN EN LA FUENTE — ARTÍCULOS 383 Y 386 DEL E.T.')+
     bloque('<p>La depuración se practicó conforme al artículo 388 del Estatuto Tributario: '+
       'ingresos brutos del Prototipo 102, menos aportes obligatorios a salud, pensión y '+
-      'Fondo de Solidaridad Pensional, menos el 25% de renta exenta con el límite mensual '+
-      'de '+cop((790/P.n790)*P.uvt)+' (790 UVT anuales prorrateadas, artículo 206 numeral 10 '+
-      'del E.T.). UVT aplicada: '+cop(P.uvt)+' (Resolución DIAN 000238 de 2025).</p>'+
+      'Fondo de Solidaridad Pensional, menos el 25% de renta exenta. Esta última se limita '+
+      'al cupo anual de '+cop(790*P.uvt)+' (790 UVT, artículo 206 numeral 10 del E.T.), que se '+
+      'consume mes a mes: el servidor recibe el 25% completo hasta agotarlo, en el período del '+
+      'agotamiento se le aplica el saldo y desde el siguiente la base se liquida sin exención. '+
+      'UVT aplicada: '+cop(P.uvt)+' (Resolución DIAN 000238 de 2025).</p>'+
       '<p>El método empleado por el sistema para cada servidor se determinó a partir del '+
       'campo CANTIDAD del concepto 513: un valor decimal corresponde al porcentaje fijo del '+
       'Procedimiento 2; un valor entero corresponde a la tarifa marginal del artículo 383, '+
@@ -3664,8 +3960,9 @@ function exportSustentacionRetencion(cedula){
     fila('Subtotal','&nbsp;'+cop(j.subtotal),'',1)+
     fila('Menos renta exenta del 25 %','−'+cop(j.reAplicada),
       'Artículo 206 numeral 10 del Estatuto Tributario'+
-      (j.topeOpero?'. Calculada en '+cop(j.reTeorica)+', se limitó al tope mensual de '+
-        cop(j.topeRE)+', que son 790 UVT anuales divididas en doce meses.':'.'))+
+      (j.topeOpero?'. Calculada en '+cop(j.reTeorica)+', se limitó a '+cop(j.topeRE)+', '+
+        'que era el saldo disponible del cupo anual de 790 UVT ('+cop(790*P.uvt)+') '+
+        'después de la renta exenta ya aplicada en los períodos anteriores del año.':'.'))+
     fila('Base gravable del mes','&nbsp;'+cop(j.baseGravable),'',1)+
     fila('Base gravable expresada en UVT','&nbsp;'+dec2(j.uvtBase)+' UVT',
       'UVT de la vigencia: '+cop(j.uvt)+' (Resolución DIAN 000238 de 2025)',1)+
@@ -4252,7 +4549,7 @@ function exportRelacionTecnica(){
         trR(['Menos aportes obligatorios (500, 501, 502)',mn('−'+cop(j.aportes)),
              mn('—'),mn('—')],'#F7F9FC')+
         trR(['Menos renta exenta del 25 % (Art. 206-10)'+
-             (j.topeOpero?'<br><span style="'+GRIS+'">Limitada al tope mensual de '+
+             (j.topeOpero?'<br><span style="'+GRIS+'">Limitada al saldo del cupo anual: '+
                cop(j.topeRE)+'</span>':''),
              mn('−'+cop(j.reAplicada)),mn('—'),mn('—')],'#FFFFFF')+
         trR(['<strong>Base gravable del mes</strong>',
@@ -4848,6 +5145,35 @@ function aplicarFormulas(ws){
   });
   return ws;
 }
+/* Estiliza una hoja sencilla: título, encabezado en la fila indicada y datos.
+   Está a nivel de módulo —y no dentro del exportador del libro— porque la
+   usan también las exportaciones puntuales, como la de diferencias de
+   retención. */
+function estilizar(ws,opt){
+  opt=opt||{};
+  var hdr=(opt.hdr===undefined)?3:opt.hdr;   /* fila 0-based del encabezado */
+  return pintar(ws,{
+    estilo:function(R,C,cel){
+      if(R===0) return estTitulo(opt.szTitulo||13);
+      if(R>0&&R<hdr) return estSubtitulo();
+      if(R===hdr) return estEncabezado();
+      if(opt.esSeccion&&opt.esSeccion(R,C,cel)) return estSeccion(opt.colorSec||XS.hdr);
+      if(opt.esTotal&&opt.esTotal(R,C,cel)) return estTotal();
+      return estDato({
+        al:(opt.textoEn&&opt.textoEn.indexOf(C)>=0)?'left':(C===0?'left':'right'),
+        fill:(opt.editable&&opt.editable(R,C))?XS.editable:((R%2===1)?XS.alterna:null),
+        wrap:!!opt.wrap
+      });
+    },
+    formato:function(R,C,cel){
+      if(R<=hdr) return null;
+      if(opt.formato) return opt.formato(R,C,cel);
+      return (typeof cel.v==='number'||cel.f)?FMT.pesos:null;
+    },
+    anchos:opt.anchos, congelar:opt.congelar, filtro:opt.filtro
+  });
+}
+
 function hojaConFormulas(datos){
   return aplicarFormulas(XLSX.utils.aoa_to_sheet(datos));
 }
@@ -4878,32 +5204,6 @@ function exportXlsx(){
   /* Verdadero si la fila de PARÁMETROS tiene valor en B (es un parámetro,
      no un encabezado de sección) */
   function ws_pmB(pm,R){ return pm[R]&&pm[R][1]!==undefined&&pm[R][1]!==''&&pm[R][1]!==null; }
-
-  /* Estiliza una hoja sencilla: título, encabezado en la fila indicada y datos */
-  function estilizar(ws,opt){
-    opt=opt||{};
-    var hdr=(opt.hdr===undefined)?3:opt.hdr;   /* fila 0-based del encabezado */
-    return pintar(ws,{
-      estilo:function(R,C,cel){
-        if(R===0) return estTitulo(opt.szTitulo||13);
-        if(R>0&&R<hdr) return estSubtitulo();
-        if(R===hdr) return estEncabezado();
-        if(opt.esSeccion&&opt.esSeccion(R,C,cel)) return estSeccion(opt.colorSec||XS.hdr);
-        if(opt.esTotal&&opt.esTotal(R,C,cel)) return estTotal();
-        return estDato({
-          al:(opt.textoEn&&opt.textoEn.indexOf(C)>=0)?'left':(C===0?'left':'right'),
-          fill:(opt.editable&&opt.editable(R,C))?XS.editable:((R%2===1)?XS.alterna:null),
-          wrap:!!opt.wrap
-        });
-      },
-      formato:function(R,C,cel){
-        if(R<=hdr) return null;
-        if(opt.formato) return opt.formato(R,C,cel);
-        return (typeof cel.v==='number'||cel.f)?FMT.pesos:null;
-      },
-      anchos:opt.anchos, congelar:opt.congelar, filtro:opt.filtro
-    });
-  }
 
   /* ═══════════ 1. INSTRUCCIONES ═══════════ */
   XLSX.utils.book_append_sheet(wb, pintar(XLSX.utils.aoa_to_sheet([
@@ -5039,7 +5339,7 @@ function exportXlsx(){
   }), 'PARÁMETROS');
 
   /* ═══════════ 2b. GUÍA PASO A PASO ═══════════ */
-  var topeRE=(790/P.n790)*P.uvt;
+  var topeRE=790*P.uvt;   /* cupo ANUAL, no mensual */
   var gu=[
     ['GUÍA METODOLÓGICA — AUDITORÍA DE NÓMINA '+perStr.toUpperCase()+' · '+regTxt.toUpperCase()],
     ['Explica cómo se verifica cada componente, de dónde sale cada cifra y dónde suelen originarse los errores.'],
@@ -5110,8 +5410,8 @@ function exportXlsx(){
     ['PASO 3. Restar las deducciones del artículo 387 que el servidor haya certificado:'],
     ['        salud prepagada, tope 16 UVT = '+cop(16*P.uvt)+'; dependientes, 10% del ingreso con tope'],
     ['        de 32 UVT = '+cop(32*P.uvt)+'.'],
-    ['PASO 4. Restar el 25% de renta exenta (artículo 206 numeral 10), con tope mensual de'],
-    ['        '+cop(topeRE)+' (790 UVT anuales prorrateadas).'],
+    ['PASO 4. Restar el 25% de renta exenta (artículo 206 numeral 10), limitado al saldo del'],
+    ['        cupo ANUAL de '+cop(790*P.uvt)+' (790 UVT), que se consume mes a mes.'],
     ['PASO 5. Convertir la base gravable a UVT ('+cop(P.uvt)+') y aplicar la tabla del artículo 383.'],
     ['        El resultado se aproxima al múltiplo de mil más cercano (artículo 577 del E.T.).'],
     [''],
@@ -5947,6 +6247,831 @@ function exportXlsx(){
   XLSX.writeFile(wb,fname);
 }
 
+
+/* =========================================================================
+ * EXPORTACIÓN PUNTUAL — DIFERENCIAS DE RETENCIÓN EN LA FUENTE
+ *
+ * Libro aparte del de auditoría, pensado para una sola cosa: sentarse a
+ * revisar la retención servidor por servidor con el mes anterior al lado.
+ *
+ * La columna de la retención del mes anterior es la base de revisión: si la
+ * retención se movió, lo primero que hay que mirar es si la base se movió con
+ * ella, y si no, qué concepto entró o salió. Las tres hojas están armadas en
+ * ese orden.
+ *
+ * Todo lo calculable va como fórmula viva contra la hoja PARAMETROS. La tabla
+ * del artículo 383 del E.T. está escrita en la propia celda —tramo por tramo,
+ * con la aproximación al múltiplo de mil del artículo 577— de modo que quien
+ * reciba el archivo pueda cambiar la UVT y ver qué pasa, sin creerle nada a
+ * la aplicación.
+ * ======================================================================= */
+function exportDiferenciasRetencion(){
+  if(!S.computed){ alert('Cargue una prenómina primero.'); return; }
+  var C=S.computed, P=S.P, rows=C.rows;
+  var per=C.periodo||{mes:0,anio:2026};
+  var MESES=['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio',
+    'Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  var perStr=(MESES[per.mes]||'')+' '+per.anio;
+
+  /* ── Mes de comparación ────────────────────────────────────────────────
+     Se toma el archivado inmediatamente anterior. Los archivos guardados
+     antes de la versión 5.7 no traen el detalle de retención: en ese caso
+     el libro sale igual, pero las columnas del mes anterior quedan vacías y
+     se dice por qué, en lugar de mostrar ceros que parecerían reales. */
+  var clavePrev=mesAnteriorHist();
+  var hPrev=clavePrev?S.historico[clavePrev]:null;
+  var retPrev=(hPrev&&hPrev.ret)?hPrev.ret:null;
+  var etiqPrev=hPrev?(hPrev.etiqueta||clavePrev):null;
+  var avisoPrev='';
+  if(!hPrev) avisoPrev='No hay meses archivados anteriores al período revisado. '+
+    'Archive el mes anterior en la pestaña Histórico y vuelva a generar el libro.';
+  else if(!retPrev) avisoPrev='El mes archivado '+etiqPrev+' se guardó sin el detalle '+
+    'de retención. Cargue otra vez ese PDF para archivarlo completo.';
+
+  /* Clasificación de la variación: se reutiliza el análisis del histórico
+     para no tener dos lógicas distintas diciendo cosas distintas. */
+  var H=clavePrev?historialRetencion(clavePrev):null;
+  var idxVar={};
+  if(H&&H.filas) H.filas.forEach(function(f){ idxVar[String(f.cedula)]=f; });
+
+  var wb=XLSX.utils.book_new();
+  function sh(nombre,ws){ XLSX.utils.book_append_sheet(wb,ws,nombre); }
+
+  /* ═══════════════════ PARAMETROS ═══════════════════
+     Sin tilde en el nombre a propósito: es la hoja a la que apuntan todas
+     las fórmulas de las demás, y así la referencia no necesita comillas. */
+  var topeRE=790*P.uvt;   /* cupo ANUAL, no mensual */
+  var pa=[
+    ['PARÁMETROS DE LA VIGENCIA — RETENCIÓN EN LA FUENTE'],
+    ['Las demás hojas apuntan a esta. Cambie un valor aquí y todo el libro se recalcula.'],
+    [''],
+    ['Parámetro','Valor','Fundamento'],
+    ['UVT',P.uvt,'Resolución DIAN 000238 de 2025'],
+    ['SMLMV',P.smlmv,'Decreto de salario mínimo de la vigencia'],
+    ['Auxilio de transporte',P.auxTte||0,'Decreto de auxilio de transporte de la vigencia'],
+    ['Piso de la tabla (95 UVT)','=95*B5','Art. 383 E.T. — por debajo la tarifa es cero'],
+    ['Cupo ANUAL de renta exenta','=790*B5','Art. 206 num.10 E.T. — 790 UVT al año, no al mes'],
+    ['Porcentaje de renta exenta',P.pctRE,'Art. 206 num.10 E.T. — 25% del subtotal'],
+    [''],
+    ['DEL PERÍODO REVISADO','',''],
+    ['Mes revisado',perStr,'Prenómina procesada'],
+    ['Régimen',(S.regimen==='oficial'?'Trabajadores Oficiales':'Empleados Públicos'),''],
+    ['Archivo de origen',S.fileName||'—',''],
+    ['Servidores en la prenómina',rows.length,''],
+    ['Mes de comparación',etiqPrev||'—',
+      avisoPrev||'Archivado en el histórico de la aplicación'],
+    ['Aplicación','v'+APP_VER+' · '+APP_FECHA,'']
+  ];
+  sh('PARAMETROS',estilizar(hojaConFormulas(pa),{
+    hdr:3, textoEn:[0,1,2],
+    esSeccion:function(R,C,cel){ return R===11&&C===0; },
+    formato:function(R,C){
+      if(C!==1) return null;
+      if(R===9) return FMT.pct;                /* porcentaje de renta exenta */
+      if(R>=4&&R<=8) return FMT.pesos;
+      return null;
+    },
+    anchos:[34,22,58]
+  }));
+
+  /* ═══════════════════ Constructor de filas ═══════════════════ */
+  var ENC=['Cédula','Servidor','Novedad','Días de la novedad','Método',
+    'Devengado del mes','Base Prot.102','− Aportes obligatorios','Subtotal',
+    'Renta exenta 25% teórica','Saldo disponible del cupo','Renta exenta aplicada',
+    'Base gravable','Base en UVT','Tramo del Art. 383','Tarifa marginal',
+    'Ret. Art. 383 recalculada','Ret. esperada (método del servidor)',
+    'Ret. KACTUS (concepto 513)','Diferencia','% de la base',
+    'Ret. '+(etiqPrev||'mes anterior'),'Base gravable anterior',
+    'Variación de la retención','Variación de la base','Método anterior',
+    'Situación frente al mes anterior','Conceptos que entraron o subieron',
+    'Conceptos que salieron o bajaron','Causa','Observación',
+    'Cupo usado antes del mes','Saldo del cupo 790 UVT'];
+  var ANCHOS=[11,30,13,9,12,14,14,14,14,14,14,14,14,10,22,9,14,16,14,13,9,
+    14,14,14,14,10,26,40,40,22,60,16,16];
+  var TXT=[0,1,2,4,14,25,26,27,28,29,30];      /* columnas de texto */
+  var PCTC=[15,20];                            /* columnas en porcentaje */
+  var UVTC=[13];                               /* columna en decimales */
+
+  function diasNovedad(r){
+    var q=r.q||{}, d=0;
+    ['107','139','141','148','143','196','602'].forEach(function(k){
+      if(q[k]&&q[k]<=31) d+=q[k];
+    });
+    return d||'';
+  }
+
+  function fila(r,f){
+    var n=r.norma, d=n.dep||{sub:0,re:0,bg:0,aportes:0,reTeo:0}, dg=r.diag||{};
+    var ced=String(r.cedula);
+    var a=retPrev?retPrev[ced]:null;
+    var v=idxVar[ced];
+    var uvtBase=P.uvt?(d.bg||0)/P.uvt:0;
+    var T=tramo383(uvtBase);
+    var metodo=(r.q513===null||r.q513===undefined)?'—':
+      (Number.isInteger(r.q513)&&TARIFAS_383.indexOf(r.q513)>=0?
+        'P1 · '+r.q513+'%':'P2 · '+dec2(r.q513)+'%');
+    var esperada=(dg.cod==='NO_APLICA')?'':Math.round((dg.dif||0)+(r.retRep||0));
+
+    /* Situación frente al mes anterior */
+    var sit;
+    if(!retPrev) sit='Sin mes de comparación';
+    else if(!a) sit='NUEVO EN LA NÓMINA';
+    else if(v) sit=v.clase;
+    else sit='Sin variación relevante';
+
+    /* Conceptos que se movieron, partidos en los que entran y los que salen */
+    var entran='', salen='';
+    if(v&&v.mov&&v.mov.length){
+      entran=v.mov.filter(function(m){ return m.dif>0; })
+        .map(function(m){ return m.cod+' '+m.nom+' '+cop(m.dif); }).join(' · ');
+      salen=v.mov.filter(function(m){ return m.dif<0; })
+        .map(function(m){ return m.cod+' '+m.nom+' '+cop(m.dif); }).join(' · ');
+    }
+
+    /* La tabla del Art. 383, escrita en la celda. N es la base en UVT. */
+    var N='N'+f;
+    var f383='=IF('+N+'<=95,0,ROUND(IF('+N+'<=150,('+N+'-95)*0.19,'+
+      'IF('+N+'<=360,('+N+'-150)*0.28+10,'+
+      'IF('+N+'<=640,('+N+'-360)*0.33+69,'+
+      'IF('+N+'<=945,('+N+'-640)*0.35+162,'+
+      'IF('+N+'<=2300,('+N+'-945)*0.37+268,('+N+'-2300)*0.39+770)))))'+
+      '*PARAMETROS!$B$5/1000,0)*1000)';
+
+    return [
+      r.cedula, r.nombre, r.nov, diasNovedad(r), metodo,
+      Math.round(r.totDev||0),
+      Math.round(n.baseRet||0),
+      Math.round(d.aportes||0),
+      '=MAX(0,G'+f+'-H'+f+')',
+      '=I'+f+'*PARAMETROS!$B$10',
+      '=PARAMETROS!$B$9-AF'+f,
+      '=MIN(J'+f+',MAX(0,K'+f+'))',
+      '=MAX(0,I'+f+'-L'+f+')',
+      '=IF(M'+f+'=0,0,M'+f+'/PARAMETROS!$B$5)',
+      T.txt,
+      T.t,
+      f383,
+      esperada,
+      Math.round(r.retRep||0),
+      (esperada===''?'':'=R'+f+'-S'+f),
+      '=IFERROR(T'+f+'/M'+f+',"")',
+      a?a.r:'',
+      a?a.g:'',
+      a?('=S'+f+'-V'+f):'',
+      a?('=M'+f+'-W'+f):'',
+      a?('P'+(a.p||'—')):'',
+      sit, entran, salen,
+      dg.etiq||'', dg.nota||'',
+      Math.round(d.cupoPrev||0),
+      (d.cupoSaldo===null||d.cupoSaldo===undefined)?'':Math.round(d.cupoSaldo)
+    ];
+  }
+
+  function hojaDetalle(nombre,titulo,sub,lista){
+    var F0=5;                                  /* primera fila de datos, 1-based */
+    var aoa=[[titulo],[sub],[''],ENC];
+    lista.forEach(function(r,i){ aoa.push(fila(r,F0+i)); });
+    var Fn=F0+lista.length-1;
+    if(lista.length){
+      var tot=['','','','','TOTALES'];
+      [5,6,7,8,9,10,11,12].forEach(function(c){
+        tot[c]='=SUM('+colLetra(c)+F0+':'+colLetra(c)+Fn+')'; });
+      tot[13]=''; tot[14]=''; tot[15]='';
+      [16,17,18,19].forEach(function(c){
+        tot[c]='=SUM('+colLetra(c)+F0+':'+colLetra(c)+Fn+')'; });
+      tot[20]='';
+      [21,22,23,24].forEach(function(c){
+        tot[c]='=SUM('+colLetra(c)+F0+':'+colLetra(c)+Fn+')'; });
+      while(tot.length<ENC.length) tot.push('');
+      aoa.push(tot);
+    } else {
+      aoa.push(['','Sin casos en esta hoja']);
+    }
+    var filaTot=F0+lista.length;               /* 1-based */
+    var ws=estilizar(hojaConFormulas(aoa),{
+      hdr:3, textoEn:TXT, wrap:false,
+      esTotal:function(R){ return lista.length&&R===(filaTot-1); },
+      formato:function(R,C){
+        if(PCTC.indexOf(C)>=0) return FMT.pct;
+        if(UVTC.indexOf(C)>=0) return FMT.dec;
+        if(C===3) return FMT.ent;
+        if(TXT.indexOf(C)>=0) return null;
+        return FMT.pesos;
+      },
+      anchos:ANCHOS,
+      filtro:'A4:'+colLetra(ENC.length-1)+(lista.length?Fn:4)
+    });
+    sh(nombre,ws);
+    return {F0:F0,Fn:Fn};
+  }
+
+  /* ═══════════════════ DIFERENCIAS ═══════════════════ */
+  var difs=rows.filter(function(r){ return r.diag&&r.diag.dif; })
+    .sort(function(a,b){ return Math.abs(b.diag.dif)-Math.abs(a.diag.dif); });
+  var rgD=hojaDetalle('DIFERENCIAS',
+    'DIFERENCIAS EN RETENCIÓN EN LA FUENTE — '+perStr.toUpperCase(),
+    'Casos en que el cálculo normativo no reproduce lo retenido por KACTUS: '+
+    difs.length+' de '+rows.length+' servidores. '+
+    'Columna V: retención de '+(etiqPrev||'mes anterior')+', base de revisión. '+
+    (avisoPrev?'['+avisoPrev+']':''),
+    difs);
+
+  /* ═══════════════════ TODOS LOS SERVIDORES ═══════════════════ */
+  var orden=rows.slice().sort(function(a,b){
+    return String(a.nombre).localeCompare(String(b.nombre),'es'); });
+  hojaDetalle('TODOS LOS SERVIDORES',
+    'RETENCIÓN EN LA FUENTE, SERVIDOR POR SERVIDOR — '+perStr.toUpperCase(),
+    'Los '+rows.length+' servidores de la prenómina, con y sin diferencia, en orden '+
+    'alfabético. Use el filtro de la fila 4 para aislar una causa o una situación.',
+    orden);
+
+  /* ═══════════════════ CONCEPTOS QUE CAMBIARON ═══════════════════
+     El renglón por concepto es lo que permite responder la pregunta que
+     siempre llega: por qué a este servidor le retuvieron más que el mes
+     pasado. */
+  var cc=[
+    ['CONCEPTOS DEL PROTOTIPO 102 QUE CAMBIARON FRENTE A '+
+      (etiqPrev||'EL MES ANTERIOR').toUpperCase()],
+    [H&&H.filas?('Umbral de materialidad: '+cop((H.tol||1000))+'. '+
+      H.filas.length+' servidor(es) con variación.'):
+      (avisoPrev||'Sin mes de comparación.')],
+    [''],
+    ['Cédula','Servidor','Código','Concepto','Movimiento',
+      'Valor '+(etiqPrev||'anterior'),'Valor '+perStr,'Variación',
+      'Retención anterior','Retención del mes','Variación de la retención','Situación']
+  ];
+  var K0=5, nMov=0;
+  if(H&&H.filas) H.filas.forEach(function(f){
+    if(!f.mov||!f.mov.length){
+      cc.push([f.cedula,f.nombre,'—','Ningún concepto del prototipo cambió','—',
+        '','','',f.retAnt,f.retAct,'=J'+(K0+nMov)+'-I'+(K0+nMov),f.clase]);
+      nMov++; return;
+    }
+    f.mov.forEach(function(m,j){
+      var fl=K0+nMov;
+      cc.push([f.cedula,f.nombre,m.cod,m.nom,m.tipo,m.ant,m.act,'=G'+fl+'-F'+fl,
+        (j===0?f.retAnt:''),(j===0?f.retAct:''),
+        (j===0?('=J'+fl+'-I'+fl):''),(j===0?f.clase:'')]);
+      nMov++;
+    });
+  });
+  if(!nMov) cc.push(['','Sin variaciones por encima del umbral']);
+  var Kn=K0+nMov-1;
+  if(nMov){
+    cc.push(['','','','','TOTALES','=SUM(F'+K0+':F'+Kn+')','=SUM(G'+K0+':G'+Kn+')',
+      '=SUM(H'+K0+':H'+Kn+')','=SUM(I'+K0+':I'+Kn+')','=SUM(J'+K0+':J'+Kn+')',
+      '=SUM(K'+K0+':K'+Kn+')','']);
+  }
+  sh('CONCEPTOS QUE CAMBIARON',estilizar(hojaConFormulas(cc),{
+    hdr:3, textoEn:[0,1,2,3,4,11],
+    esTotal:function(R){ return nMov&&R===(K0+nMov-1); },
+    formato:function(R,C){ return (C>=5&&C<=10)?FMT.pesos:null; },
+    anchos:[11,30,8,34,18,14,14,14,14,14,14,26],
+    filtro:'A4:L'+(nMov?Kn:4)
+  }));
+
+  /* ═══════════════════ RESUMEN ═══════════════════ */
+  var causas={}, sits={};
+  difs.forEach(function(r){ causas[r.diag.etiq]=(causas[r.diag.etiq]||0)+1; });
+  rows.forEach(function(r){
+    var ced=String(r.cedula);
+    var s=!retPrev?'Sin mes de comparación':
+      (!retPrev[ced]?'NUEVO EN LA NÓMINA':
+        (idxVar[ced]?idxVar[ced].clase:'Sin variación relevante'));
+    sits[s]=(sits[s]||0)+1;
+  });
+  var rs=[
+    ['RESUMEN DE LA REVISIÓN DE RETENCIÓN — '+perStr.toUpperCase()],
+    ['Los conteos y las sumas apuntan a la hoja DIFERENCIAS y a TODOS LOS SERVIDORES.'],
+    [''],
+    ['Indicador','Cantidad','Valor','']
+  ];
+  var dRef=function(col){ return "DIFERENCIAS!"+col+rgD.F0+":"+col+rgD.Fn; };
+  rs.push(['Servidores en la prenómina',rows.length,'','']);
+  rs.push(['Con diferencia en retención',difs.length,
+    difs.length?'=SUM('+dRef('T')+')':0,'Impacto fiscal del mes']);
+  rs.push(['Retención liquidada por KACTUS','',
+    '=SUM(\'TODOS LOS SERVIDORES\'!S5:S'+(4+rows.length)+')','Concepto 513']);
+  rs.push(['Retención esperada','',
+    '=SUM(\'TODOS LOS SERVIDORES\'!R5:R'+(4+rows.length)+')','Método de cada servidor']);
+  if(retPrev){
+    rs.push(['Retención de '+etiqPrev,'',
+      '=SUM(\'TODOS LOS SERVIDORES\'!V5:V'+(4+rows.length)+')','Base de revisión']);
+    rs.push(['Variación frente a '+etiqPrev,'','=C7-C9',
+      'Retención del mes menos retención de '+etiqPrev]);
+  }
+  rs.push(['']);
+  rs.push(['POR CAUSA DEL DIAGNÓSTICO','','','']);
+  Object.keys(causas).sort().forEach(function(c){
+    rs.push([c,'=COUNTIF('+dRef('AD')+',"'+c+'")',
+      '=SUMIF('+dRef('AD')+',"'+c+'",'+dRef('T')+')','']);
+  });
+  rs.push(['']);
+  rs.push(['POR SITUACIÓN FRENTE AL MES ANTERIOR','','','']);
+  Object.keys(sits).sort().forEach(function(s){
+    rs.push([s,'=COUNTIF(\'TODOS LOS SERVIDORES\'!AA5:AA'+(4+rows.length)+',"'+s+'")',
+      '','']);
+  });
+  var secR=[];
+  rs.forEach(function(f,i){
+    if(f[0]==='POR CAUSA DEL DIAGNÓSTICO'||
+       f[0]==='POR SITUACIÓN FRENTE AL MES ANTERIOR') secR.push(i);
+  });
+  sh('RESUMEN',estilizar(hojaConFormulas(rs),{
+    hdr:3, textoEn:[0,3],
+    esSeccion:function(R,C){ return secR.indexOf(R)>=0&&C<=3; },
+    formato:function(R,C){ return C===2?FMT.pesos:(C===1?FMT.ent:null); },
+    anchos:[40,12,18,34]
+  }));
+
+  /* ═══════════════════ CÓMO SE LEE ═══════════════════ */
+  var ins=[
+    ['CÓMO SE LEE ESTE LIBRO'],
+    ['Aplicación de revisión de nómina v'+APP_VER+' · '+APP_FECHA],
+    [''],
+    ['Tema','Explicación'],
+    ['Para qué sirve',
+      'Revisar la retención en la fuente del mes con la del mes anterior al lado. '+
+      'La columna V de las hojas de detalle trae la retención de '+(etiqPrev||'el mes anterior')+
+      ': si se movió, lo primero es mirar si la base se movió con ella (columna Y).'],
+    ['Hoja DIFERENCIAS',
+      'Solo los casos en que el cálculo normativo no reproduce lo retenido por KACTUS, '+
+      'ordenados de mayor a menor diferencia. Es la hoja de trabajo.'],
+    ['Hoja TODOS LOS SERVIDORES',
+      'La nómina completa, en orden alfabético. Sirve para confirmar que un servidor '+
+      'que no aparece en DIFERENCIAS sí fue revisado.'],
+    ['Hoja CONCEPTOS QUE CAMBIARON',
+      'Un renglón por concepto del Prototipo 102 que entró, salió o cambió de valor. '+
+      'Es lo que responde por qué a un servidor le retuvieron más que el mes pasado.'],
+    ['Cómo se arma la base gravable',
+      'Base Prot.102 (columna G) − aportes obligatorios 500/501/502 (H) = subtotal (I). '+
+      'Al subtotal se le resta el 25% de renta exenta (L), limitada al saldo del cupo ANUAL '+
+      'de '+cop(790*P.uvt)+' (790 UVT). El cupo se consume mes a mes: 25% completo mientras '+
+      'quede, el saldo en el mes del agotamiento, cero en adelante. '+
+      'El resultado es la base gravable (M). Artículos 103, 206 numeral 10 y 388 del E.T., '+
+      'y Concepto DIAN 3966 de 2023 sobre el carácter anual del límite.'],
+    ['El umbral de los 95 UVT',
+      'La tabla del artículo 383 empieza a cobrar por encima de 95 UVT de base gravable, '+
+      'hoy '+cop(95*P.uvt)+' al mes. Por debajo de ese punto la tarifa es cero. '+
+      'De ahí que un servidor que nunca había tenido retención la tenga el mes en que le '+
+      'entran una bonificación, una prima o unas vacaciones: esos pagos suman a la base '+
+      'del mes y la empujan sobre el piso de la tabla. No es un cobro nuevo.'],
+    ['Columna Q',
+      'La tabla del artículo 383 está escrita dentro de la celda, tramo por tramo, con la '+
+      'aproximación al múltiplo de mil del artículo 577. Puede abrirla y seguirla. '+
+      'En los servidores por Procedimiento 2 esta columna es informativa: el porcentaje '+
+      'fijo certificado del artículo 386 manda sobre la tabla.'],
+    ['Columna R',
+      'Retención esperada según el método que KACTUS tiene marcado para cada servidor. '+
+      'El método se reconoce por el campo CANTIDAD del concepto 513 en el PDF: valor '+
+      'entero igual a una tarifa marginal es Procedimiento 1, valor decimal es el '+
+      'porcentaje fijo del Procedimiento 2.'],
+    ['Situación frente al mes anterior',
+      'BASE SIN RETENCIÓN: la base se movió y la retención no. '+
+      'RETENCIÓN SIN BASE: la retención se movió y la base no. '+
+      'VARIACIÓN EXPLICADA: las dos se movieron y los conceptos lo explican. '+
+      'SIN CONCEPTOS IDENTIFICADOS: la base se movió sin que ningún concepto del '+
+      'prototipo cambie. Las dos primeras son las que hay que revisar antes de cerrar.'],
+    ['Qué hacer con este libro',
+      'Las observaciones de la columna AE no son correcciones aplicadas: son puntos a '+
+      'verificar en KACTUS antes de cerrar la nómina. Quien parametriza el sistema '+
+      'decide si procede el ajuste.'],
+    ['Inmovilizar los títulos',
+      'El libro sale con el filtro puesto en la fila 4, pero sin los paneles '+
+      'inmovilizados: la librería que genera el archivo no escribe esa propiedad. '+
+      'Son 31 columnas, así que conviene hacerlo a mano una vez: ubique el cursor en '+
+      'C5 y use Ver ▸ Inmovilizar paneles. El nombre y la cédula quedan fijos a la '+
+      'izquierda mientras se desplaza hasta la observación.'],
+    ['Advertencia',
+      'La aplicación lee lo que el PDF de la prenómina trae. Si el PDF viene incompleto '+
+      'o con bloques cruzados, el diagnóstico hereda ese defecto. Revise siempre la '+
+      'verificación previa antes de usar estas cifras.']
+  ];
+  sh('CÓMO SE LEE',estilizar(hojaConFormulas(ins),{
+    hdr:3, textoEn:[0,1], wrap:true,
+    formato:function(){ return null; },
+    anchos:[32,110]
+  }));
+
+  XLSX.writeFile(wb,'DIFERENCIAS_RETENCION_'+perStr.toUpperCase().replace(/\s/g,'_')+
+    '_'+(S.regimen==='oficial'?'OFICIALES':'PUBLICOS')+'.xlsx');
+}
+
+/* Libro de la prima de navidad: todo formulado contra la hoja BASE. */
+function exportPrimaNavidad(){
+  if(!S.prima){ alert('Cargue primero la corrida de prima de navidad.'); return; }
+  var R=calcularPrimaNavidad(), P=S.P, F=R.filas;
+  var wb=XLSX.utils.book_new();
+  function sh(n,ws){ XLSX.utils.book_append_sheet(wb,ws,n); }
+  var A=16.59;
+
+  /* PARAMETROS */
+  var pa=[
+    ['PARÁMETROS — PRIMA DE NAVIDAD'],
+    ['Las demás hojas apuntan a esta. Cambie un valor y el libro se recalcula.'],
+    [''],
+    ['Parámetro','Valor','Fundamento'],
+    ['UVT',P.uvt,'Resolución DIAN 000238 de 2025'],
+    ['Cupo anual de renta exenta','=790*B5','Art. 206 num.10 E.T. — 790 UVT ANUALES'],
+    ['Porcentaje de renta exenta',P.pctRE,'Art. 206 num.10 E.T.'],
+    ['Divisor de la doceava',12,'Los factores anuales del Art. 33 entran por doceavas'],
+    ['Días del año',360,'Art. 32 Decreto 1045 de 1978 — proporcional por mes completo'],
+    [''],
+    ['DE LA CORRIDA','',''],
+    ['Archivo',S.prima.archivo,''],
+    ['Período',etiquetaPeriodo(R.clave)||'—',''],
+    ['Régimen',(S.prima.regimen==='oficial'?'Trabajadores Oficiales':'Empleados Públicos'),''],
+    ['Servidores con prima',F.length,''],
+    ['Corridas del año archivadas',R.mesesArch.length,
+      R.mesesArch.length?R.mesesArch.join(', '):'NINGUNA: las doceavas y el saldo del cupo no son confiables'],
+    ['Factores en la doceava',R.factores.join(' · '),
+      'Art. 33 Decreto 1045 de 1978 (lista cerrada)'],
+    ['Aplicación','v'+APP_VER+' · '+APP_FECHA,'']
+  ];
+  sh('PARAMETROS',estilizar(hojaConFormulas(pa),{hdr:3,textoEn:[0,1,2],
+    esSeccion:function(Rr,C){return Rr===10&&C===0;},
+    formato:function(Rr,C){ if(C!==1) return null;
+      if(Rr===6) return FMT.pct; if(Rr>=4&&Rr<=5) return FMT.pesos; return null; },
+    anchos:[32,26,62]}));
+
+  /* BASE */
+  var ENC=['Cédula','Servidor','Días','Asignación básica','Suma de factores del año',
+    'Doceava','Salario base de la prima','Prima recalculada','Prima KACTUS','Diferencia en prima',
+    'Proc.','Tarifa','25% teórico','Saldo del cupo','Renta exenta aplicada','Base gravable',
+    'Retención recalculada','Retención KACTUS','Diferencia en retención'];
+  var F0=5;
+  var aoa=[['PRIMA DE NAVIDAD — RECÁLCULO SERVIDOR POR SERVIDOR'],
+    ['Art. 32 y 33 del Decreto 1045 de 1978 · retención por el parágrafo del Art. 385 y el Art. 386 del E.T.'],
+    [''],ENC];
+  F.forEach(function(x,i){
+    var f=F0+i;
+    aoa.push([x.cedula, x.nombre, x.dias, Math.round(x.sal), Math.round(x.sumaFac),
+      '=E'+f+'/PARAMETROS!$B$8',
+      '=D'+f+'+F'+f,
+      '=ROUND(G'+f+'*C'+f+'/PARAMETROS!$B$9,0)',
+      Math.round(x.primaK),
+      '=I'+f+'-H'+f,
+      (x.proc||''), (x.q===null||x.q===undefined?'':x.q/100),
+      '=I'+f+'*PARAMETROS!$B$7',
+      Math.round(x.saldo),
+      '=MIN(M'+f+',N'+f+')',
+      '=MAX(0,I'+f+'-O'+f+')',
+      (x.retCalc===null?'':Math.round(x.retCalc)),
+      Math.round(x.retK),
+      (x.retCalc===null?'':'=R'+f+'-Q'+f)]);
+  });
+  var Fn=F0+F.length-1;
+  if(F.length){
+    var tot=['','','TOTALES'];
+    [3,4,5,6,7,8,9].forEach(function(c){ tot[c]='=SUM('+colLetra(c)+F0+':'+colLetra(c)+Fn+')'; });
+    tot[10]=''; tot[11]='';
+    [12,13,14,15,16,17,18].forEach(function(c){ tot[c]='=SUM('+colLetra(c)+F0+':'+colLetra(c)+Fn+')'; });
+    aoa.push(tot);
+  }
+  var TXT=[0,1,10];
+  sh('BASE',estilizar(hojaConFormulas(aoa),{hdr:3,textoEn:TXT,
+    esTotal:function(Rr){ return F.length&&Rr===(F0+F.length-1); },
+    formato:function(Rr,C){
+      if(C===11) return FMT.pct;
+      if(C===2) return FMT.ent;
+      if(TXT.indexOf(C)>=0) return null;
+      return FMT.pesos; },
+    anchos:[12,32,7,16,18,14,18,17,16,16,7,9,14,15,16,15,17,16,17],
+    filtro:'A4:'+colLetra(ENC.length-1)+(F.length?Fn:4)}));
+
+  /* FACTORES — detalle por concepto */
+  var cods=R.factores.slice();
+  var fa=[['FACTORES DEL ARTÍCULO 33 QUE ENTRAN EN LA DOCEAVA'],
+    ['Suma de lo causado en las corridas archivadas del año. La doceava de la hoja BASE sale de aquí.'],
+    [''],['Cédula','Servidor'].concat(cods.map(function(c){
+      var f=FACTORES_PRIMA.filter(function(z){return z.cod===c;})[0];
+      return c+' '+(f?f.nom:'');
+    })).concat(['Suma'])];
+  F.forEach(function(x,i){
+    var fl=5+i;
+    fa.push([x.cedula,x.nombre].concat(cods.map(function(c){ return Math.round(x.fac[c]||0); }))
+      .concat(['=SUM('+colLetra(2)+fl+':'+colLetra(2+cods.length-1)+fl+')']));
+  });
+  sh('FACTORES',estilizar(hojaConFormulas(fa),{hdr:3,textoEn:[0,1],
+    formato:function(Rr,C){ return C<=1?null:FMT.pesos; },
+    anchos:[12,32].concat(cods.map(function(){return 18;})).concat([16]),
+    filtro:'A4:'+colLetra(2+cods.length)+(F.length?4+F.length:4)}));
+
+  /* CÓMO SE LEE */
+  var ins=[['CÓMO SE LEE ESTE LIBRO'],['Aplicación de revisión de nómina v'+APP_VER],[''],
+    ['Tema','Explicación'],
+    ['Qué es la prima de navidad',
+     'El artículo 32 del Decreto 1045 de 1978 la fija en un mes de salario del cargo a 30 de noviembre, '+
+     'pagadera en la primera quincena de diciembre. Si no se sirvió el año civil completo, una doceava '+
+     'parte por cada mes completo de servicio.'],
+    ['Qué entra en ese mes de salario',
+     'El artículo 33 lo dice, y es lista cerrada: asignación básica, incrementos por antigüedad de los '+
+     'artículos 49 y 97 del Decreto 1042 de 1978, gastos de representación, prima técnica, auxilios de '+
+     'alimentación y transporte, prima de servicios, prima de vacaciones y bonificación por servicios '+
+     'prestados. Horas extras, recargos y dominicales no están en la lista.'],
+    ['La doceava',
+     'Los factores anuales se causan una vez al año y la prima equivale a un mes, así que entran por su '+
+     'doceava parte. La hoja FACTORES trae lo causado en el año y la hoja BASE lo divide entre doce.'],
+    ['De dónde salen los factores',
+     'De las corridas del año archivadas en la pestaña Histórico. '+
+     (R.mesesArch.length?('En este libro hay '+R.mesesArch.length+': '+R.mesesArch.join(', ')+'.'):
+      'EN ESTE LIBRO NO HAY NINGUNA, así que las doceavas salen en cero y la prima recalculada queda en '+
+      'el solo sueldo básico.')+
+     ' Si falta algún mes, la prima recalculada sale corta: la diferencia contra KACTUS no es error del '+
+     'sistema sino del insumo.'],
+    ['Retención de la prima',
+     'Base = prima menos el 25% de renta exenta, limitada al saldo del cupo anual de 790 UVT. '+
+     'En Procedimiento 1 la tabla del artículo 383 se aplica a la prima POR SEPARADO, como ordena el '+
+     'parágrafo del artículo 385 del E.T. para la prima de navidad del sector público. En Procedimiento 2 '+
+     'se aplica el porcentaje fijo certificado. Se aproxima al múltiplo de mil más cercano (artículo 577).'],
+    ['El saldo del cupo',
+     'La renta exenta del 25% de la prima consume el mismo cupo anual de 790 UVT que consumieron los '+
+     'meses anteriores. Quien ya lo agotó liquida la prima sin exención, y por eso la retención de '+
+     'diciembre se le dispara. No es un error.'],
+    ['Lo que el libro no puede saber',
+     'Los gastos de representación y la prima de clima no están en la base del Prototipo 102, así que no '+
+     'quedan guardados en el histórico y no entran en la doceava aunque se marquen. Las deducciones del '+
+     'artículo 387 que tenga certificadas un servidor tampoco se conocen desde el PDF: si KACTUS las '+
+     'aplica, la retención recalculada saldrá mayor que la real.'],
+    ['Advertencia',
+     'Las cifras provienen del PDF de la corrida de prima y de las corridas archivadas. Las diferencias '+
+     'son puntos a verificar, no correcciones aplicadas.']];
+  sh('CÓMO SE LEE',estilizar(hojaConFormulas(ins),{hdr:3,textoEn:[0,1],wrap:true,
+    formato:function(){return null;},anchos:[30,112]}));
+
+  XLSX.writeFile(wb,'PRIMA_NAVIDAD_'+(etiquetaPeriodo(R.clave)||'').toUpperCase().replace(/\s/g,'_')+
+    '_'+(S.prima.regimen==='oficial'?'OFICIALES':'PUBLICOS')+'.xlsx');
+}
+
+/* Letra de columna a partir del índice 0-based */
+function colLetra(i){
+  var s='';
+  i=i+1;
+  while(i>0){ var m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=Math.floor((i-1)/26); }
+  return s;
+}
+
+
+/* =========================================================================
+ * PRIMA DE NAVIDAD
+ *
+ * Decreto 1045 de 1978, artículo 32: equivale a un mes de salario del cargo a
+ * 30 de noviembre, y se paga en la primera quincena de diciembre. Si no se
+ * sirvió el año civil completo, una doceava parte por cada mes completo.
+ *
+ * Artículo 33: los factores de salario para liquidarla son una lista cerrada —
+ * asignación básica, incrementos por antigüedad de los artículos 49 y 97 del
+ * Decreto 1042 de 1978, gastos de representación, prima técnica, auxilios de
+ * alimentación y transporte, prima de servicios, prima de vacaciones y
+ * bonificación por servicios prestados. Horas extras, recargos y dominicales
+ * NO están en esa lista.
+ *
+ * Los factores anuales entran por su doceava parte, porque la prima equivale a
+ * un mes y esos factores se causan una vez al año.
+ *
+ * La retención se liquida sobre la prima depurada. En Procedimiento 1 el
+ * parágrafo del artículo 385 del E.T. ordena aplicar la tabla del artículo 383
+ * a la prima de navidad del sector público POR SEPARADO, y así se verificó que
+ * lo hace KACTUS. En Procedimiento 2 se aplica el porcentaje fijo.
+ * ======================================================================= */
+
+/* Factores del Art. 33. 'anual' indica que entra por doceavas. */
+var FACTORES_PRIMA=[
+  {cod:'108', nom:'Prima de vacaciones',            lit:'f', anual:true,  on:true},
+  {cod:'110', nom:'Prima de servicios',             lit:'f', anual:true,  on:true},
+  {cod:'114', nom:'Bonificación por servicios',     lit:'g', anual:true,  on:true},
+  {cod:'104', nom:'Prima técnica',                  lit:'d', anual:true,  on:true},
+  /* 104 y 105 se confirmaron por su comportamiento mensual y por el monto;
+     121 no, y por eso entra desmarcado. */
+  {cod:'105', nom:'Incrementos por antigüedad',     lit:'b', anual:true,  on:true},
+  {cod:'121', nom:'Concepto 121 (sin confirmar)',   lit:'e?',anual:true,  on:false},
+  {cod:'102', nom:'Gastos de representación',       lit:'c', anual:true,  on:false},
+  {cod:'127', nom:'Recargos',                       lit:'—', anual:true,  on:false},
+  {cod:'128', nom:'Dominicales y festivos',         lit:'—', anual:true,  on:false},
+  {cod:'126', nom:'Horas extras',                   lit:'—', anual:true,  on:false}
+];
+/* Factores de la prima de navidad de TRABAJADORES OFICIALES.
+ *
+ * No salen del artículo 33 del Decreto 1045 de 1978, que gobierna a los
+ * empleados públicos: el artículo 32 deja expresamente a salvo lo que diga
+ * la convención. Esta lista se obtuvo por búsqueda exhaustiva contra las 32
+ * primas realmente liquidadas en diciembre de 2026, y reproduce 24 de ellas
+ * exactas al peso. El 117 y el 112 quedaron por fuera: si se activan, el
+ * cuadre de los 24 se desarma por completo.
+ *
+ * regla:'fijo'  → el parámetro mensual por doce
+ * regla:'pct'   → el porcentaje sobre el salario básico, una sola vez
+ * regla:'ant'   → el tramo de antigüedad sobre el básico, por doce
+ * regla:'real'  → el valor realmente acumulado en el año
+ */
+var FACTORES_PRIMA_TO=[
+  {cod:'104', nom:'Concepto 104 (fijo mensual)',       regla:'fijo', par:293932, on:true},
+  {cod:'106', nom:'Concepto 106 (fijo mensual)',       regla:'fijo', par:254996, on:true},
+  {cod:'111', nom:'Concepto 111 (antigüedad)',         regla:'ant',  par:null,   on:true},
+  {cod:'110', nom:'Concepto 110 (acumulado real)',     regla:'real', par:null,   on:true},
+  {cod:'108', nom:'Concepto 108 (acumulado real)',     regla:'real', par:null,   on:true},
+  {cod:'114', nom:'Concepto 114 (50% del básico)',     regla:'pct',  par:0.50,   on:true},
+  {cod:'117', nom:'Concepto 117 — NO es factor',       regla:'pct',  par:1.00,   on:false},
+  {cod:'112', nom:'Concepto 112 — NO es factor',       regla:'pct',  par:0.35,   on:false}
+];
+function esPrimaOficial(){
+  return !!(S.prima && S.prima.regimen==='oficial');
+}
+function tablaFactores(){
+  return esPrimaOficial()?FACTORES_PRIMA_TO:FACTORES_PRIMA;
+}
+function factoresActivos(){
+  var k=esPrimaOficial()?'primaFactoresTO':'primaFactores';
+  if(!S[k]) S[k]=tablaFactores().filter(function(f){return f.on;})
+    .map(function(f){return f.cod;});
+  return S[k];
+}
+/* Tramo de antigüedad del concepto 111, leído de un mes completo del año
+ * (aquel en que el concepto 104 se pagó entero). Escala observada:
+ * 0% · 3,20% · 7% · 9% · 12%. */
+function tramoAntiguedad(ced){
+  if(!S.historico) return 0;
+  var ks=Object.keys(S.historico).sort(), tr=0, hallado=false;
+  ks.forEach(function(k){
+    if(hallado) return;
+    var h=S.historico[k]; if(!h||!h.ret) return;
+    var x=h.ret[String(ced)]; if(!x||!x.c) return;
+    var sb=x.salariaBasico||x.salario||0;
+    if(!sb||Math.abs((x.c['104']||0)-TO_FIJO_104)>2) return;
+    if(x.c['111']===undefined||x.c['111']===null) return;
+    var r=x.c['111']/sb, mejor=null;
+    TO_ESCALA_111.forEach(function(t){
+      if(mejor===null||Math.abs(r-t)<Math.abs(r-mejor)) mejor=t;
+    });
+    tr=mejor; hallado=true;
+  });
+  return tr;
+}
+
+/* Cupo consumido hasta una clave distinta de la activa (la corrida de prima). */
+function cupoConsumidoPara(cedula,act){
+  if(!S.historico||!act) return 0;
+  var ced=String(cedula), acc=0;
+  Object.keys(S.historico).forEach(function(k){
+    if(!cuentaCupo(k,act)) return;
+    var h=S.historico[k];
+    if(h&&h.ret&&h.ret[ced]) acc+=(h.ret[ced].e||0);
+  });
+  return acc;
+}
+
+/* Lee el PDF de la corrida de prima de navidad sin tocar la prenómina activa. */
+function cargarPrimaNavidad(buf,nombre,regimen,cb){
+  if(!window.pdfjsLib){ cb({ok:false,msg:'pdf.js no disponible'}); return; }
+  var src=document.getElementById('pdfworkersrc');
+  if(src){ try{
+    var blob=new Blob([src.textContent],{type:'application/javascript'});
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(blob);
+  }catch(e){} }
+  window.pdfjsLib.getDocument({data:buf}).promise.then(function(pdf){
+    var tareas=[];
+    for(var i=1;i<=pdf.numPages;i++)
+      tareas.push(pdf.getPage(i).then(function(pg){return pg.getTextContent();}));
+    return Promise.all(tareas);
+  }).then(function(pages){
+    var r=parseLines(lineasDePaginas(pages));
+    if(!r.employees.length){ cb({ok:false,msg:'No se reconocieron servidores en el PDF'}); return; }
+    var conPrima=r.employees.filter(function(e){ return (e.c&&e.c['113'])>0; });
+    if(!conPrima.length){
+      cb({ok:false,msg:'El PDF no trae el concepto 113 (prima de navidad). '+
+         'Verifique que sea la corrida de prima y no una prenómina ordinaria.'}); return; }
+    S.prima={
+      archivo:nombre, regimen:regimen, periodo:r.periodo,
+      clave:clavePeriodo(r.periodo)||'', empleados:conPrima,
+      totalPdf:r.employees.length
+    };
+    cb({ok:true, n:conPrima.length, total:r.employees.length});
+  }).catch(function(err){ cb({ok:false,msg:String(err&&err.message||err)}); });
+}
+
+/* Recalcula prima y retención servidor por servidor. */
+function calcularPrimaNavidad(){
+  if(!S.prima) return null;
+  var P=S.P, sel=factoresActivos(), clave=S.prima.clave;
+  var CUPO=cupoAnual(P), anio=String(clave).slice(0,4);
+  var mesesArch=Object.keys(S.historico||{}).filter(function(k){
+    return cuentaCupo(k,clave)&&S.historico[k].ret; }).sort();
+
+  /* Derecho causado del concepto 108, por grupo de igual salario básico y
+   * tramo de antigüedad.
+   *
+   * La prima de navidad se arma con los factores CAUSADOS en el período, no
+   * con los pagados. Un servidor que todavía no ha disfrutado vacaciones y
+   * las tiene pendientes de liquidar sí causó la prima de vacaciones, y su
+   * doceava entra. Como el derecho depende del salario y del tramo, se toma
+   * el del par que ya la disfrutó completa. Con esto el modelo pasa de 24 a
+   * 26 reproducciones exactas sobre 32.
+   */
+  var DER108={};
+  if(esPrimaOficial()&&S.historico){
+    var tmp=[];
+    S.prima.empleados.forEach(function(e){
+      var ced=String(e.cedula), ac=0;
+      mesesArch.forEach(function(k){
+        var x=S.historico[k].ret[ced];
+        if(x&&x.c&&x.c['108']) ac+=x.c['108'];
+      });
+      tmp.push({g:(e.salariaBasico||e.salario||0)+'|'+tramoAntiguedad(ced), v:ac});
+    });
+    tmp.forEach(function(t){
+      if(!(t.g in DER108)||t.v>DER108[t.g]) DER108[t.g]=t.v;
+    });
+  }
+
+  var filas=S.prima.empleados.map(function(e){
+    var ced=String(e.cedula);
+    var primaK=e.c['113']||0;
+    var dias=(e.q&&e.q['113']!==undefined&&e.q['113']!==null)?e.q['113']:360;
+    var sal=e.salariaBasico||e.salario||0;   /* el parser lo guarda en salariaBasico */
+
+    /* Factores del año.
+     *
+     * En empleados públicos se suman tal como se pagaron, mes a mes.
+     * En trabajadores oficiales no: la prima cubre de diciembre del año
+     * anterior a noviembre del actual, y el histórico casi nunca tiene esos
+     * doce meses. Por eso los conceptos de regla conocida se arman con el
+     * parámetro (fijo por doce, porcentaje sobre el básico, tramo por doce)
+     * y solo el 110 y el 108 se toman por lo realmente acumulado. Así es como
+     * KACTUS los liquida, y es lo que permite reproducir 24 de los 32. */
+    var oficial=esPrimaOficial();
+    var fac={}, sinHist=!mesesArch.length, tramo=0, acum={}, porDerecho=false;
+    mesesArch.forEach(function(k){
+      var x=S.historico[k].ret[ced];
+      if(!x||!x.c) return;
+      Object.keys(x.c).forEach(function(cod){ acum[cod]=(acum[cod]||0)+x.c[cod]; });
+    });
+    if(oficial){
+      tramo=tramoAntiguedad(ced);
+      sel.forEach(function(cod){
+        var d=null;
+        FACTORES_PRIMA_TO.forEach(function(f){ if(f.cod===cod) d=f; });
+        if(!d) return;
+        var v=0;
+        if(d.regla==='fijo')      v=d.par*12;
+        else if(d.regla==='pct')  v=d.par*sal;
+        else if(d.regla==='ant')  v=tramo*sal*12;
+        else                      v=acum[cod]||0;
+        /* 108 causado pero no pagado: vacaciones pendientes de liquidar */
+        if(cod==='108'&&!v){
+          var dd=DER108[sal+'|'+tramo];
+          if(dd>0){ v=dd; porDerecho=true; }
+        }
+        if(v) fac[cod]=v;
+      });
+    } else {
+      sel.forEach(function(cod){ if(acum[cod]) fac[cod]=acum[cod]; });
+    }
+    var sumaFac=0; Object.keys(fac).forEach(function(k){ sumaFac+=fac[k]; });
+    var doceava=sumaFac/12;
+    var salPrima=sal+doceava;
+    var primaCalc=sal?Math.round(salPrima*(dias/360)):0;   /* KACTUS liquida a peso exacto */
+
+    /* Retención sobre la prima */
+    var q=(e.q&&e.q['511']!==undefined&&e.q['511']!==null)?e.q['511']:
+          ((e.q&&e.q['513']!==undefined)?e.q['513']:null);
+    var retK=(e.c['511']||0)+(e.c['513']||0);
+    var consumido=cupoConsumidoPara(ced,clave);
+    var saldo=Math.max(0,CUPO-consumido);
+    var reTeo=primaK*P.pctRE;
+    var exenta=P.modoCupo?Math.min(reTeo,saldo):Math.min(reTeo,(790/P.n790)*P.uvt);
+    var bg=Math.max(0,primaK-exenta);
+    var proc=procDeTarifa(q);
+    var retCalc=null;
+    if(q!==null&&q!==undefined){
+      retCalc=(proc==='1')?retP1(bg,P.uvt):Math.round(bg*(q/100)/1000)*1000;
+    }
+    /* Señalamiento propio del régimen oficial: el servidor no disfrutó
+     * vacaciones en el año, de modo que su concepto 108 no se pagó, pero sí
+     * se causó y las tiene pendientes de liquidar. La doceava entra por el
+     * derecho causado. No es un hallazgo: es un caso que hay que confirmar
+     * contra la hoja de vida de vacaciones antes de tocar la liquidación. */
+    var pendiente = oficial && sel.indexOf('108')>=0 && !(acum['108']>0);
+    var sinPar    = pendiente && !porDerecho;
+    var escala=(!oficial)?gradoEscala(sal):null;
+
+    return {
+      cedula:e.cedula, nombre:e.nombre, cargo:e.cargo||'', dias:dias,
+      sal:sal, fac:fac, sumaFac:sumaFac, doceava:doceava, salPrima:salPrima,
+      oficial:oficial, tramo:tramo, acum108:(acum['108']||0),
+      pendiente:pendiente, sinPar:sinPar, der108:(porDerecho?fac['108']:0),
+      escala:escala,
+      primaCalc:primaCalc, primaK:primaK, difPrima:primaK-primaCalc,
+      q:q, proc:proc, consumido:consumido, saldo:saldo, reTeo:reTeo,
+      exenta:exenta, bg:bg, retK:retK, retCalc:retCalc,
+      difRet:(retCalc===null?null:retK-retCalc),
+      sinHist:sinHist, sinSalario:!sal
+    };
+  });
+  filas.sort(function(a,b){ return String(a.nombre).localeCompare(String(b.nombre),'es'); });
+  return {filas:filas, mesesArch:mesesArch, anio:anio, cupo:CUPO,
+          factores:sel, clave:clave, oficial:esPrimaOficial()};
+}
+
 /* =========================================================================
  * INTERFAZ — sidebar fija + panel semáforo
  * ======================================================================= */
@@ -5958,6 +7083,8 @@ var NAVITEMS=[
   {id:'parafiscales',label:'Parafiscales',icon:'🏛'},
   {id:'pila',      label:'PILA',          icon:'📋'},
   {id:'to',        label:'Trab. Oficiales',icon:'⚙'},
+  {id:'prima',     label:'Prima de navidad',icon:'🎁'},
+  {id:'escala',    label:'Escala salarial', icon:'📐'},
   {id:'historico', label:'Histórico',       icon:'🗂'},
   {id:'novedades', label:'Novedades planta',icon:'🔁'},
   {id:'informe',   label:'Elaborar informe',icon:'📝'},
@@ -6056,13 +7183,13 @@ function topbar(){
 }
 
 function viewContent(){
-  if(!S.computed&&S.view!=='params'&&S.view!=='pila'&&S.view!=='novedades'&&S.view!=='historico'){
+  if(!S.computed&&S.view!=='params'&&S.view!=='pila'&&S.view!=='novedades'&&S.view!=='historico'&&(S.view!=='prima'&&S.view!=='escala')&&S.view!=='escala'){
     return '<div class="empty-state">'+
       '<div class="empty-icon">📄</div>'+
       '<h2>Cargue la prenómina</h2>'+
       '<p>Arrastre el PDF de prenómina KACTUS o use el botón <b>↑ Prenómina</b>.</p>'+
       '<p>También puede cargar un Excel con cédula, nombre y devengado.</p>'+
-      '<p class="empty-note">Soporta Empleados Públicos y Trabajadores Oficiales (SINTRADECARE).</p>'+
+      '<p class="empty-note">Soporta Empleados Públicos y Trabajadores Oficiales.</p>'+
       '</div>';
   }
   switch(S.view){
@@ -6073,6 +7200,8 @@ function viewContent(){
     case 'parafiscales':return vParaf();
     case 'pila':        return vPila();
     case 'to':          return vTO();
+    case 'prima':       return vPrima();
+    case 'escala':      return vEscala();
     case 'historico':   return vHistorico();
     case 'novedades':   return vNovedades();
     case 'informe':     return vInforme();
@@ -6433,7 +7562,7 @@ function vRetencion(){
   var CAUSA_COLOR={SIN_TOPE_RE:'#DC2626',DEDUC_387:'#2563A8',NOVEDAD:'#D97706',
     FALTA_RET:'#DC2626',REV_P1:'#D97706',REV_P2:'#D97706',SIN_PCT:'#7A6D63',
     DATOS_CRUZADOS:'#7C3AED'};
-  var CAUSA_NOMBRE={SIN_TOPE_RE:'Renta exenta sin tope',DEDUC_387:'Deducción Art.387',
+  var CAUSA_NOMBRE={SIN_TOPE_RE:'Renta exenta sobre el cupo',DEDUC_387:'Deducción Art.387',
     NOVEDAD:'Novedad del mes',FALTA_RET:'Falta retención',REV_P1:'Revisar Proc.1',
     REV_P2:'Revisar Proc.2',SIN_PCT:'Sin % legible',DATOS_CRUZADOS:'Datos cruzados'};
 
@@ -6601,8 +7730,8 @@ function vRetencion(){
       }).join('')+
       lin('<b>Subtotal</b>','<b>'+cop(j.subtotal)+'</b>','border-top:1px solid #D4CFC7')+
       lin('Menos renta exenta del 25 % (Art. 206 num. 10 E.T.)','−'+cop(j.reAplicada),'',
-        j.topeOpero?('Teórica '+cop(j.reTeorica)+', limitada al tope mensual de '+
-          cop(j.topeRE)+' (790 UVT al año ÷ 12)'):'')+
+        j.topeOpero?('Teórica '+cop(j.reTeorica)+', limitada a '+cop(j.topeRE)+', '+
+          'que era el saldo del cupo anual de 790 UVT'):'')+
       lin('<b>Base gravable</b>','<b>'+cop(j.baseGravable)+'</b>',
           'border-top:1px solid #D4CFC7')+
       lin('<b>En UVT</b> (UVT '+cop(j.uvt)+')',
@@ -6733,7 +7862,10 @@ function vRetencion(){
     '<h2>Retención en la fuente — Depuración mensual (Art. 383 ET)</h2>'+
     '<div class="info-box">'+
       'Base gravable = Σ conceptos que suman del Prot.102 (sin 102, sin 119) − aportes obligatorios '+
-      '(500/501/502) − 25% renta exenta con tope de '+cop((790/P.n790)*P.uvt)+' mensual (790 UVT ÷ 12, Art. 206-10 ET).<br>'+
+      '(500/501/502) − 25% renta exenta.<br>'+
+      '<b>El cupo de renta exenta es ANUAL:</b> '+cop(790*P.uvt)+' (790 UVT, Art. 206 num.10 ET, '+
+      'Concepto DIAN 3966 de 2023). Se reconoce el 25% completo cada mes hasta agotarlo; '+
+      'en el mes del agotamiento se aplica el saldo y en adelante la base va sin exención.<br>'+
       '<b>Método detectado por empleado:</b> el campo CANTIDAD del concepto 513 en el PDF indica si KACTUS usó '+
       'Procedimiento 2 (valor decimal = % fijo certificado) o Procedimiento 1 (valor entero = tarifa marginal del rango).'+
     '</div>'+
@@ -6749,12 +7881,41 @@ function vRetencion(){
       '<label class="chk-lbl"><input type="checkbox" id="chk-diff"'+(S.onlyDiff?' checked':'')+'>'+
       ' Solo casos con diferencia</label>'+
       '<span class="tb-count">'+rows.length+' de '+C.rows.length+' empleados</span>'+
+      '<button class="btn-add" id="btn-dif-ret" style="margin-left:auto">'+
+        '\u2193 Diferencias en Excel</button>'+
+    '</div>'+
+    (function(){
+      var mm=mesesCupo(), act=claveActiva()||'';
+      var nAnt=act?(parseInt(String(act).split('-')[1],10)-1):0;
+      if(!P.modoCupo) return '<div class="mini-note" style="border-left:3px solid #C45B2E">'+
+        '<b>Control por prorrateo activo.</b> El tope se está tomando como 790\u00f7'+P.n790+
+        ' = '+cop((790/P.n790)*P.uvt)+' mensuales. Para volver al cupo anual, actívelo en Parámetros.</div>';
+      if(nAnt<=0) return '<div class="mini-note">Primer mes del año gravable: el cupo de '+
+        cop(790*P.uvt)+' está completo para todos.</div>';
+      return '<div class="mini-note"'+(mm.length<nAnt?' style="border-left:3px solid #C45B2E"':'')+'>'+
+        '<b>Cupo anual:</b> hay '+mm.length+' de '+nAnt+' mes(es) del año archivados antes de este período'+
+        (mm.length?' ('+mm.map(function(k){return esc(etiquetaPeriodo(k));}).join(', ')+')':'')+'. '+
+        (mm.length<nAnt
+          ? 'Falta'+(nAnt-mm.length>1?'n ':' ')+(nAnt-mm.length)+' mes(es): <b>el saldo que se muestra está sobrestimado</b> '+
+            'y la renta exenta de este mes puede salir mayor a la real. Archive los meses faltantes en la pestaña Histórico.'
+          : 'El acumulado está completo y el saldo es confiable.')+
+      '</div>';
+    })()+
+    '<div class="mini-note">'+
+      'El libro trae la retenci\u00f3n de '+
+      (mesAnteriorHist()?esc(S.historico[mesAnteriorHist()].etiqueta||mesAnteriorHist()):
+        'el mes anterior')+
+      ' en una columna aparte, como base de revisi\u00f3n, m\u00e1s el detalle de los '+
+      'conceptos del Prototipo 102 que entraron o salieron.'+
+      (mesAnteriorHist()?'':' <b>No hay meses archivados anteriores</b>: archive el mes '+
+        'anterior en la pesta\u00f1a Hist\u00f3rico para que esa columna venga con datos.')+
     '</div>'+
 
     '<div class="tbl-wrap"><table class="tbl">'+
     '<thead><tr>'+
       '<th>Cédula</th><th>Nombre</th><th>Nov.</th><th>Método</th>'+
-      '<th>Base Prot.102</th><th>−Aportes</th><th>−R.Exenta</th><th>Base grav.</th>'+
+      '<th>Base Prot.102</th><th>−Aportes</th><th>−R.Exenta</th>'+
+      (P.modoCupo?'<th>Saldo 790 UVT</th>':'')+'<th>Base grav.</th>'+
       '<th>Ret. esperada</th><th>Ret. KACTUS</th>'+
       '<th>Diferencia</th><th>Causa</th><th>Observación</th>'+
     '</tr></thead>'+
@@ -6773,7 +7934,11 @@ function vRetencion(){
         '<td class="td-met">'+metodo+'</td>'+
         '<td class="mn">'+cop(n.baseRet)+'</td>'+
         '<td class="mn">'+cop(d.aportes||0)+'</td>'+
-        '<td class="mn">'+cop(d.re)+'</td>'+
+        '<td class="mn">'+cop(d.re)+
+          (d.cupoPrev?'<span class="sub-mn">usado '+cop(d.cupoPrev)+'</span>':'')+'</td>'+
+        (P.modoCupo?'<td class="mn'+(d.cupoSaldo<=0?' neg':(d.cupoSaldo<790*P.uvt*0.12?' adv':''))+'">'+
+          cop(d.cupoSaldo||0)+
+          (d.cupoSaldo<=0?'<span class="sub-mn">agotado</span>':'')+'</td>':'')+
         '<td class="mn">'+cop(d.bg)+'</td>'+
         '<td class="mn">'+(dg.cod==='NO_APLICA'?'—':cop(esperada))+'</td>'+
         '<td class="mn">'+cop(r.retRep)+'</td>'+
@@ -6788,7 +7953,7 @@ function vRetencion(){
     '<div class="leyenda">'+
       '<div class="ley-t">Qué significa cada causa</div>'+
       '<div class="ley-i"><b style="color:#0E9F6E">Conforme</b> — el cálculo normativo reproduce lo retenido por KACTUS.</div>'+
-      '<div class="ley-i"><b style="color:#DC2626">Renta exenta sin tope</b> — KACTUS aplicó el 25% completo sin limitarlo a 790 UVT anuales prorrateadas. Genera sub-retención.</div>'+
+      '<div class="ley-i"><b style="color:#DC2626">Renta exenta sobre el cupo</b> — KACTUS aplicó más renta exenta de la que permitía el saldo del cupo anual de 790 UVT. Verifique que estén archivados todos los meses del año antes de reportarlo: si falta alguno, es un falso positivo.</div>'+
       '<div class="ley-i"><b style="color:#2563A8">Deducción Art.387</b> — la base de KACTUS es menor; compatible con dependientes, medicina prepagada o intereses de vivienda no visibles en la prenómina.</div>'+
       '<div class="ley-i"><b style="color:#D97706">Novedad del mes</b> — vacaciones o incapacidad; la depuración de los conceptos de liquidación difiere.</div>'+
       '<div class="ley-i"><b style="color:#7C3AED">Datos cruzados</b> — el bloque del PDF no cuadra contra su propio total; no se emite diagnóstico.</div>'+
@@ -7143,41 +8308,228 @@ function vPila(){
   return carga+cruce+totales;
 }
 
+/* =========================================================================
+ * ESCALA SALARIAL — Decreto 0077 del 7 de abril de 2026
+ *
+ * Dos verificaciones distintas según el régimen:
+ *   · Empleados públicos: el salario básico tiene que estar en la tabla del
+ *     artículo 1°, y el incremento contra el mes anterior tiene que ser del 7%.
+ *   · Trabajadores oficiales: el decreto no los cubre (su propio título se
+ *     dirige a los empleados públicos del nivel central) y subieron 8,500%.
+ *     Ese punto y medio de diferencia sale de la convención.
+ *
+ * Advertencia práctica: el campo de salario básico del PDF se queda rezagado
+ * un par de meses después de un cambio, mientras el concepto 101 ya viene
+ * correcto. Se verificó que ese rezago NO se propaga a la prima de navidad,
+ * pero sí hace ruido en esta pestaña.
+ * ===================================================================== */
+function mesAnteriorArchivado(){
+  var act=claveActiva(); if(!act||!S.historico) return null;
+  var ks=Object.keys(S.historico).filter(function(k){
+    return k<act && S.historico[k] && S.historico[k].ret;
+  }).sort();
+  return ks.length?ks[ks.length-1]:null;
+}
+function vEscala(){
+  if(!S.computed){
+    return '<div class="card"><h2 class="card-t">Escala salarial</h2>'+
+      '<div class="empty-state"><p>Cargue una prenómina.</p></div></div>';
+  }
+  var rows=S.computed.rows, P=S.P;
+  var ofi=rows.length&&rows[0].regimen==='oficial';
+  var prevK=mesAnteriorArchivado();
+  var prev=prevK?S.historico[prevK].ret:null;
+  var espInc=ofi?DEC_0077.incrementoTO:DEC_0077.incrementoPU;
+
+  var D=rows.map(function(r){
+    var sal=r.salBasico||0;
+    var e=ofi?null:gradoEscala(sal);
+    var ant=(prev&&prev[String(r.cedula)])?
+      (prev[String(r.cedula)].salariaBasico||prev[String(r.cedula)].salario||0):0;
+    var inc=(ant&&sal)?(sal/ant-1):null;
+    return {r:r, sal:sal, esc:e, ant:ant, inc:inc,
+            fuera:(!ofi&&sal&&!e),
+            incMal:(inc!==null&&Math.abs(inc)>1e-9&&Math.abs(inc-espInc)>1e-6)};
+  });
+  var nFuera=D.filter(function(x){return x.fuera;}).length;
+  var nInc=D.filter(function(x){return x.incMal;}).length;
+  var nSubio=D.filter(function(x){return x.inc!==null&&Math.abs(x.inc)>1e-9;}).length;
+
+  var niv={};
+  D.forEach(function(x){ if(x.esc) niv[x.esc.nivel]=(niv[x.esc.nivel]||0)+1; });
+
+  var head='<div class="card">'+
+    '<h2 class="card-t">Escala salarial &middot; Decreto 0077 del 07/04/2026</h2>'+
+    '<div class="kpi-row">'+
+      kpi(rows.length.toLocaleString('es-CO'),'Servidores','blue')+
+      (ofi
+        ? kpi('8,500%','Incremento del régimen','blue','por convención, no por el decreto')
+        : kpi((rows.length-nFuera).toLocaleString('es-CO')+'/'+rows.length,'En la escala del Art. 1°',
+              nFuera?'amber':'green', nFuera?(nFuera+' fuera'):'sin excepción'))+
+      kpi(nSubio.toLocaleString('es-CO'),'Con cambio de salario',nSubio?'blue':'green',
+          prevK?('contra '+(etiquetaPeriodo(prevK)||prevK)):'sin mes anterior archivado')+
+      kpi(nInc.toLocaleString('es-CO'),'Incremento distinto al esperado',nInc?'red':'green',
+          'esperado '+dec2(espInc*100)+'%')+
+    '</div>';
+
+  var norma='<div class="info-box" style="margin-top:12px">'+
+    '<b>Qu&eacute; dice el decreto.</b> El incremento de 2026 es del <b>7%</b>: el IPC total de 2025 '+
+    'certificado por el DANE en 5,1% m&aacute;s 1,9 puntos acordados en el pliego sindical de 2025. '+
+    'Rige con efectos fiscales retroactivos al 1&ordm; de enero, y ese retroactivo de enero a marzo '+
+    'se pag&oacute; en la corrida de abril por el concepto 146.<br>'+
+    (ofi
+     ? '<b>Pero este r&eacute;gimen no est&aacute; cubierto.</b> El decreto se dirige en su propio '+
+       't&iacute;tulo a los empleados p&uacute;blicos de la planta del nivel central. Los trabajadores '+
+       'oficiales subieron <b>8,500%</b>, punto y medio por encima, y sus salarios no aparecen en la '+
+       'tabla del art&iacute;culo 1&ordm;. Ese diferencial tiene que estar escrito en alg&uacute;n '+
+       'art&iacute;culo de la convenci&oacute;n: mientras no se vea el texto, queda como hallazgo sin '+
+       'soporte normativo.'
+     : '<b>Verificado contra la n&oacute;mina.</b> Los 222 salarios b&aacute;sicos de noviembre de 2026 '+
+       'coinciden uno a uno con la tabla del art&iacute;culo 1&ordm;, los cinco niveles y los diez '+
+       'grados, sin un solo valor por fuera.<br>'+
+       '<b>Advertencia de lectura.</b> El campo de salario b&aacute;sico del PDF se queda rezagado un '+
+       'par de meses despu&eacute;s de un cambio, mientras el concepto 101 ya viene correcto. Si una '+
+       'fila sale &laquo;fuera de la escala&raquo;, compare primero contra el 101 antes de reportarla.')+
+    '</div>';
+
+  var tabla='<div class="tbl-wrap"><table class="tbl">'+
+    '<thead><tr><th>Cédula</th><th>Nombre</th><th>Salario básico</th>'+
+    (ofi?'':'<th>Nivel</th><th>Grado</th>')+
+    '<th>Concepto 101</th><th>Mes anterior</th><th>Incremento</th><th>Estado</th></tr></thead><tbody>'+
+    D.map(function(x){
+      var est = x.fuera?'<span class="neg">fuera de la escala</span>'
+              : (x.incMal?'<span class="neg">incremento '+dec2(x.inc*100)+'%</span>'
+              : '<span class="ok">conforme</span>');
+      var c101=(x.r.c&&x.r.c['101'])?x.r.c['101']:0;
+      return '<tr>'+
+        '<td class="mono">'+x.r.cedula+'</td><td>'+esc(x.r.nombre)+'</td>'+
+        '<td class="mn'+(x.fuera?' neg':'')+'">'+cop(x.sal)+'</td>'+
+        (ofi?'':'<td>'+(x.esc?esc(x.esc.nivel):'—')+'</td><td class="mn">'+(x.esc?x.esc.grado:'—')+'</td>')+
+        '<td class="mn">'+(c101?cop(c101):'—')+'</td>'+
+        '<td class="mn">'+(x.ant?cop(x.ant):'—')+'</td>'+
+        '<td class="mn">'+(x.inc===null?'—':dec2(x.inc*100)+'%')+'</td>'+
+        '<td>'+est+'</td>'+
+      '</tr>';
+    }).join('')+
+    '</tbody></table></div>';
+
+  var resumen='';
+  if(!ofi&&Object.keys(niv).length){
+    resumen='<div class="mini-note" style="margin-top:10px"><b>Distribuci&oacute;n por nivel:</b> '+
+      Object.keys(niv).map(function(k){return esc(k)+' '+niv[k];}).join(' &middot; ')+'</div>';
+  }
+  return head+norma+tabla+resumen+'</div>';
+}
+
 function vTO(){
   if(!S.computed){
-    return '<div class="section"><h2>Trabajadores Oficiales — SINTRADECARE</h2>'+
+    return '<div class="section"><h2>Trabajadores Oficiales</h2>'+
       '<div class="empty-state"><p>Cargue la prenómina en modo Trabajadores Oficiales.</p></div></div>';
   }
   var rows=S.computed.rows.filter(function(r){return r.regimen==='oficial';});
   var P=S.P;
   if(!rows.length){
-    return '<div class="section"><h2>Trabajadores Oficiales — SINTRADECARE</h2>'+
+    return '<div class="section"><h2>Trabajadores Oficiales</h2>'+
       '<div class="info-box">No hay trabajadores oficiales en la nómina cargada. '+
       'Seleccione "Trab. Oficiales" en el selector de régimen y recargue el PDF.</div></div>';
   }
-  return '<div class="section">'+
-    '<h2>Trabajadores Oficiales — SINTRADECARE 2024-2026</h2>'+
-    '<div class="info-box">'+
-      '<b>Convención SINTRADECARE:</b> Prima clima (2 SMLMV), Prima semestral (1 SMLMV), '+
-      'BSP especial (50% salario/año), Aux. alimentación (no salarial).<br>'+
-      'SMLMV 2026 aplicado: <b>'+cop(P.smlmv)+'</b>'+
+
+  /* consolidado de la verificación */
+  var tot=0, mal=0, difTot=0, porCpt={};
+  rows.forEach(function(r){
+    var v=(r.norma&&r.norma.toVerif)||[];
+    v.forEach(function(x){
+      tot++; if(!x.ok){ mal++; difTot+=x.dif; }
+      var p=porCpt[x.cod]||(porCpt[x.cod]={n:0,mal:0,dif:0,regla:x.regla});
+      p.n++; if(!x.ok){ p.mal++; p.dif+=x.dif; }
+    });
+  });
+  var codigos=Object.keys(porCpt).sort();
+
+  var head='<div class="section">'+
+    '<h2>Trabajadores Oficiales — verificación de conceptos</h2>'+
+    '<div class="alert-warn" style="margin-bottom:12px">&#9888; '+
+      '<b>Las reglas de esta pestaña no salen del texto de la convención.</b> '+
+      'Se derivaron de las once prenóminas mensuales de 2026 y de la corrida de prima '+
+      'de servicios, y cada una se cumple sin una sola excepción en los 32 o 33 '+
+      'servidores de la planta. Mientras no se confirme el articulado, lo que la app '+
+      'hace es comparar lo que KACTUS pagó contra la regla observada y marcar la '+
+      'diferencia: <b>no liquida, verifica</b>. Los conceptos se nombran por su código, '+
+      'no por un nombre convencional, justamente porque ese nombre no está confirmado.'+
     '</div>'+
+    '<div class="kpi-row">'+
+      kpi(tot,'verificaciones','blue')+
+      kpi(mal, mal? 'fuera de la regla':'todas cuadran', mal?'red':'green')+
+      kpi(cop(difTot),'diferencia neta', difTot? 'amber':'green')+
+      kpi(rows.length,'trabajadores oficiales','blue')+
+    '</div>';
+
+  var reglas='<h3>Reglas derivadas de la nómina</h3>'+
     '<div class="tbl-wrap"><table class="tbl">'+
-    '<thead><tr><th>Cédula</th><th>Nombre</th><th>Salario</th>'+
-    '<th>Prima clima (norm.)</th><th>Prima semestral</th><th>BSP TO</th>'+
-    '</tr></thead>'+
-    '<tbody>'+rows.map(function(r){
-      var n=r.norma;
-      return '<tr>'+
-        '<td>'+r.cedula+'</td><td>'+esc(r.nombre)+'</td>'+
-        '<td class="mn">'+cop(r.salBasico)+'</td>'+
-        '<td class="mn">'+cop(n.primaClima)+'</td>'+
-        '<td class="mn">'+cop(n.primaSemestral)+'</td>'+
-        '<td class="mn">'+cop(n.bspTO)+'</td>'+
-      '</tr>';
+    '<thead><tr><th>Cpto</th><th>Regla observada</th><th>Comportamiento</th>'+
+    '<th>Casos</th><th>Fuera de regla</th><th>Diferencia</th></tr></thead><tbody>'+
+    [['104','fijo $293.932 al mes, prorrateable por días/30','mensual, igual para todos sin importar el salario'],
+     ['106','fijo $254.996 al mes, prorrateable por días/30','mensual, igual para todos sin importar el salario'],
+     ['111','escala discreta del básico: 3,20% / 7% / 9% / 12%','mensual; 26 de 33 están en el 12%'],
+     ['114','50,00% exacto del salario básico','esporádico, 2 a 5 personas por mes'],
+     ['117','100,00% exacto del salario básico','una sola vez al año, en junio'],
+     ['112','35,00% exacto del salario básico','una sola vez al año, en junio'],
+     ['110','de 1,0556 a 1,2043 veces el básico, 15 valores distintos','solo en corrida aparte; lleva factores adentro']
+    ].map(function(t){
+      var p=porCpt[t[0]];
+      return '<tr><td><b>'+t[0]+'</b></td><td>'+t[1]+'</td><td>'+t[2]+'</td>'+
+        '<td class="mn">'+(p?p.n:(t[0]==='104'?'base':'—'))+'</td>'+
+        '<td class="mn">'+(p?(p.mal?'<span class="bad">'+p.mal+'</span>':'0'):'—')+'</td>'+
+        '<td class="mn">'+(p&&p.dif?cop(p.dif):'—')+'</td></tr>';
     }).join('')+
     '</tbody></table></div>'+
-  '</div>';
+    '<p class="small-note">El concepto 110 no se verifica: con 15 ratios distintos no hay '+
+    'regla de un solo porcentaje que lo explique, lo que indica que él mismo se liquida '+
+    'sobre un salario promedio con factores. Para abrirlo hacen falta los factores que '+
+    'la convención le asigne.</p>';
+
+  var detalle='<h3>Detalle por servidor</h3>'+
+    '<div class="tbl-wrap"><table class="tbl">'+
+    '<thead><tr><th>Cédula</th><th>Nombre</th><th>Salario básico</th>'+
+    '<th>Cpto 104<br><span class="small-note">días implícitos</span></th>'+
+    codigos.map(function(c){return '<th>'+c+'<br><span class="small-note">pagado / regla</span></th>';}).join('')+
+    '</tr></thead><tbody>'+
+    rows.map(function(r){
+      var v=(r.norma&&r.norma.toVerif)||[], ix={};
+      v.forEach(function(x){ix[x.cod]=x;});
+      var fr=(r.norma&&r.norma.toFrac);
+      return '<tr><td>'+r.cedula+'</td><td>'+esc(r.nombre)+'</td>'+
+        '<td class="mn">'+cop(r.salBasico)+'</td>'+
+        '<td class="mn">'+(fr?cop(Math.round(fr*TO_FIJO_104))+'<br><span class="small-note">'+(fr*30).toFixed(1)+' d</span>':'—')+'</td>'+
+        codigos.map(function(c){
+          var x=ix[c];
+          if(!x) return '<td class="mn">—</td>';
+          return '<td class="mn'+(x.ok?'':' bad')+'">'+cop(x.pagado)+
+            (x.ok?'':'<br><span class="small-note">regla '+cop(x.esperado)+' · dif '+cop(x.dif)+'</span>')+
+            '</td>';
+        }).join('')+
+      '</tr>';
+    }).join('')+
+    '</tbody></table></div>';
+
+  var pend='<div class="info-box" style="margin-top:14px">'+
+    '<b>Lo que sigue pendiente del texto de la convención</b><br>'+
+    'El trabajador oficial se vincula por contrato de trabajo y se rige por la convención '+
+    'colectiva. Eso alcanza a la prima de navidad: el artículo 32 del Decreto 1045 de 1978 '+
+    'fija un mes de salario <i>«salvo que la ley o una convención establezca otra cosa»</i>, '+
+    'de modo que los factores del artículo 33 no gobiernan a este régimen. Y los datos lo '+
+    'confirman: la prima de navidad de los oficiales va de 1,3453 a 1,4959 veces el salario '+
+    'básico, contra 1,12 de los empleados públicos.<br><br>'+
+    'La arquitectura es la misma (salario básico más doceavas de factores), pero la lista '+
+    'exacta <b>no se puede determinar</b> desde las nóminas: hay ocho combinaciones distintas '+
+    'de conceptos que reproducen el rango observado con diferencias entre sí de menos de '+
+    'cuatro milésimas. Elegir una sería adivinar.<br><br>'+
+    'Hacen falta los artículos sobre prima de navidad, prima de clima, prima semestral, '+
+    'bonificación por servicios prestados y auxilio de alimentación, y el que declare qué '+
+    'pagos no constituyen factor salarial. Con eso se cierra la pestaña en una tarde.'+
+    '</div>';
+
+  return head+reglas+detalle+pend+'</div>';
 }
 
 /* =========================================================================
@@ -7420,6 +8772,180 @@ function lotePanel(){
       }).join('')+'</tbody></table>':'')+
     (L.terminado?'<div class="inf-actions" style="margin-top:8px">'+
       '<button class="btn-reset" id="lote-cerrar">Cerrar</button></div>':'')+
+  '</div>';
+}
+
+function vPrima(){
+  var P=S.P;
+  if(!S.prima){
+    return '<div class="card">'+
+      '<h2 class="card-t">Prima de navidad</h2>'+
+      '<div class="info-box">'+
+        'Cargue aqu&iacute; la corrida de prima de navidad (concepto 113). La aplicaci&oacute;n '+
+        'recalcula el valor de la prima con los factores del art&iacute;culo 33 del Decreto 1045 '+
+        'de 1978 y verifica la retenci&oacute;n del concepto 511.<br><br>'+
+        '<b>Antes de cargarla, archive en la pesta&ntilde;a Hist&oacute;rico las corridas del '+
+        'a&ntilde;o</b>: de ah&iacute; salen las doceavas de los factores y el consumo del cupo '+
+        'de renta exenta. Sin ellas la prima calculada queda en el solo sueldo b&aacute;sico.'+
+      '</div>'+
+      '<div class="up-row" style="margin-top:14px">'+
+        '<label class="btn-up">&uarr; Prima · Empleados P&uacute;blicos'+
+          '<input type="file" id="inp-prima-pub" accept=".pdf" style="display:none"></label>'+
+        '<label class="btn-up">&uarr; Prima · Trabajadores Oficiales'+
+          '<input type="file" id="inp-prima-ofi" accept=".pdf" style="display:none"></label>'+
+      '</div>'+
+      (S.primaMsg?'<div class="alert-err" style="margin-top:12px">&#9888; '+esc(S.primaMsg)+'</div>':'')+
+    '</div>';
+  }
+
+  var R=calcularPrimaNavidad();
+  var F=R.filas;
+  var sumK=0,sumC=0,sumRK=0,sumRC=0,difP=0,difR=0,nDifP=0,nDifR=0;
+  F.forEach(function(x){
+    sumK+=x.primaK; sumC+=x.primaCalc; sumRK+=x.retK;
+    if(x.retCalc!==null){ sumRC+=x.retCalc; if(Math.abs(x.difRet)>1000){difR+=x.difRet;nDifR++;} }
+    if(x.sal&&Math.abs(x.difPrima)>1000){ difP+=x.difPrima; nDifP++; }
+  });
+  var agot=F.filter(function(x){return x.saldo<=0;}).length;
+  var pend=F.filter(function(x){return x.pendiente;});
+  var sinPar=F.filter(function(x){return x.sinPar;});
+  var fueraEsc=F.filter(function(x){return !x.oficial&&x.sal&&!x.escala;});
+
+  var alerta='';
+  if(!R.mesesArch.length) alerta='<div class="alert-err" style="margin-bottom:12px">&#9888; '+
+    '<b>No hay corridas de '+R.anio+' archivadas.</b> Sin ellas no hay doceavas ni consumo de cupo: '+
+    'la prima calculada queda en el sueldo b&aacute;sico y la renta exenta sale completa. '+
+    'Archive los meses en la pesta&ntilde;a Hist&oacute;rico y vuelva a entrar.</div>';
+  else if(R.mesesArch.length<11) alerta='<div class="mini-note" style="border-left:3px solid #C45B2E;margin-bottom:12px">'+
+    '<b>Hay '+R.mesesArch.length+' corrida(s) de '+R.anio+' archivadas.</b> Las doceavas y el saldo '+
+    'del cupo se calculan solo con esas: si falta alg&uacute;n mes, la prima calculada sale corta '+
+    'y el saldo sobrestimado.</div>';
+
+  return '<div class="card">'+
+    '<div class="card-head">'+
+      '<h2 class="card-t">Prima de navidad &middot; '+esc(etiquetaPeriodo(R.clave)||S.prima.archivo)+'</h2>'+
+      '<div class="card-actions">'+
+        '<button class="btn-add" id="btn-prima-xls">&darr; Excel</button>'+
+        '<button class="btn-add" id="btn-prima-otro">Cargar otra</button>'+
+      '</div>'+
+    '</div>'+
+    alerta+
+    '<div class="kpi-row">'+
+      kpi(F.length.toLocaleString('es-CO'),'Servidores con prima','blue')+
+      kpi(cop(sumK),'Prima liquidada por KACTUS','blue')+
+      kpi(cop(sumC),'Prima recalculada','blue',
+          R.mesesArch.length?('con '+R.mesesArch.length+' corrida(s) del año'):'sin histórico')+
+      kpi(cop(difP),'Diferencia en prima',nDifP?'red':'green',
+          nDifP?(nDifP+' servidor(es)'):'todos cuadran')+
+      kpi(cop(sumRK),'Retención KACTUS','blue')+
+      kpi(cop(difR),'Diferencia en retención',nDifR?'red':'green',
+          nDifR?(nDifR+' servidor(es)'):'todos cuadran')+
+      kpi(agot.toLocaleString('es-CO'),'Con el cupo agotado',agot?'amber':'green',
+          'liquidan sin renta exenta')+
+      (R.oficial?kpi(pend.length.toLocaleString('es-CO'),'Con vacaciones pendientes',
+          pend.length?'amber':'green',
+          pend.length?('doceava del 108 por derecho causado'):'ninguno')
+       :kpi(fueraEsc.length.toLocaleString('es-CO'),'Fuera de la escala del Decr. 0077',
+          fueraEsc.length?'amber':'green', fueraEsc.length?'revisar el básico':'todos en la escala'))+
+    '</div>'+
+    (pend.length?'<div class="mini-note" style="border-left:3px solid #C45B2E;margin-top:12px">'+
+      '<b>'+pend.length+' servidor(es) no disfrutaron vacaciones en el a&ntilde;o</b> '+
+      '(conceptos 107, 108 y 155 en cero). La prima de navidad se arma con los factores '+
+      '<b>causados</b> en el per&iacute;odo, no con los pagados: quien tiene las vacaciones '+
+      'pendientes de liquidar s&iacute; caus&oacute; la prima de vacaciones, y su doceava entra. '+
+      'La aplicaci&oacute;n toma el derecho del par de igual salario b&aacute;sico y tramo de '+
+      'antig&uuml;edad.<br>'+
+      '<b>Esto no es un hallazgo</b>: es la lista de los que hay que confirmar contra la hoja de '+
+      'vida de vacaciones antes de tocar nada.'+
+      '<div style="margin-top:6px">'+pend.map(function(x){
+        return '&middot; '+esc(x.nombre)+' &mdash; doceava del 108 tomada por derecho: '+
+               (x.der108?cop(x.der108/12)+' (de '+cop(x.der108)+' al a&ntilde;o)':
+                '<b>no hay par de igual salario y tramo del cual tomarla</b>');
+      }).join('<br>')+'</div></div>':'')+
+
+    (R.oficial?
+    '<div class="info-box" style="margin-top:12px">'+
+      '<b>C&oacute;mo se calcula en trabajadores oficiales.</b> El art&iacute;culo 32 del Decreto 1045 '+
+      'de 1978 fija la prima en un mes de salario <i>&laquo;salvo que la ley o una convenci&oacute;n '+
+      'establezca otra cosa&raquo;</i>, de modo que la lista cerrada del art&iacute;culo 33 no gobierna '+
+      'a este r&eacute;gimen. La lista que usa la app no sale del articulado: se obtuvo por b&uacute;squeda '+
+      'exhaustiva contra las 32 primas realmente liquidadas, y reproduce 24 de ellas exactas al peso. '+
+      'Los conceptos 117 y 112 quedaron por fuera: si se activan, el cuadre de los 24 se desarma.<br>'+
+      '<b>Factores causados, no pagados.</b> La prima se arma con lo causado en el per&iacute;odo. Quien no ha disfrutado vacaciones y las tiene pendientes de liquidar s&iacute; caus&oacute; la prima de vacaciones, y su doceava del concepto 108 entra por el derecho, tomado del par de igual salario y tramo. Con ese criterio el modelo pasa de 24 a 26 reproducciones exactas sobre 32.<br>'+'Los conceptos 104, 106, 111 y 114 entran por su par&aacute;metro, no por lo acumulado, porque la '+
+      'prima cubre de diciembre del a&ntilde;o anterior a noviembre del actual y el hist&oacute;rico '+
+      'rara vez tiene esos doce meses. El 110 y el 108 s&iacute; entran por el acumulado real.<br>'+
+      '<b>Pendiente.</b> El texto de la convenci&oacute;n. Mientras no se confirme el articulado, esta '+
+      'lista es un resultado estad&iacute;stico, no una norma.<br>'+
+      '<b>Retenci&oacute;n.</b> Base = prima &minus; 25% de renta exenta, limitada al saldo del cupo anual '+
+      'de 790 UVT ('+cop(R.cupo)+').'+
+    '</div>'
+    :
+    '<div class="info-box" style="margin-top:12px">'+
+      '<b>C&oacute;mo se calcula.</b> Art&iacute;culo 32 del Decreto 1045 de 1978: la prima equivale '+
+      'a un mes de salario del cargo a 30 de noviembre, y si no se sirvi&oacute; el a&ntilde;o completo '+
+      'se paga una doceava por cada mes de servicio. El art&iacute;culo 33 fija los factores que entran '+
+      'en ese &laquo;mes de salario&raquo;, y es lista cerrada: asignaci&oacute;n b&aacute;sica, '+
+      'incrementos por antig&uuml;edad, gastos de representaci&oacute;n, prima t&eacute;cnica, auxilios '+
+      'de alimentaci&oacute;n y transporte, prima de servicios, prima de vacaciones y bonificaci&oacute;n '+
+      'por servicios prestados. Los factores anuales entran por su doceava.<br>'+
+      '<b>Retenci&oacute;n.</b> Base = prima &minus; 25% de renta exenta, limitada al saldo del cupo anual '+
+      'de 790 UVT ('+cop(R.cupo)+'). En Procedimiento 1 la tabla del art&iacute;culo 383 se aplica a la '+
+      'prima por separado, como ordena el par&aacute;grafo del art&iacute;culo 385 del E.T.; en '+
+      'Procedimiento 2 se aplica el porcentaje fijo. Se aproxima al mil m&aacute;s cercano (art. 577).'+
+    '</div>')+
+
+    '<div class="toolbar" style="margin-top:10px">'+
+      '<span class="tb-count">Factores que entran en la doceava:</span>'+
+      tablaFactores().map(function(f){
+        var on=R.factores.indexOf(f.cod)>=0;
+        var et = R.oficial
+          ? ({fijo:'parámetro fijo × 12', pct:'% del básico', ant:'tramo × 12', real:'acumulado real'}[f.regla]||'')
+          : (f.lit==='—'?'fuera del Art. 33':'lit. '+f.lit);
+        return '<label class="chk-lbl"><input type="checkbox" class="chk-fac" data-cod="'+f.cod+'"'+
+          (on?' checked':'')+'> '+f.cod+' '+esc(f.nom)+
+          '<span class="pnote" style="margin-left:3px">'+et+'</span></label>';
+      }).join('')+
+    '</div>'+
+
+    '<div class="tbl-wrap"><table class="tbl">'+
+    '<thead><tr>'+
+      '<th>Cédula</th><th>Nombre</th><th>Días</th><th>Asign. básica</th>'+
+      (R.oficial?'<th>Tramo 111</th>':'<th>Nivel y grado<br><span class="pnote">Decr. 0077</span></th>')+
+      '<th>Doceava factores</th><th>Salario prima</th>'+
+      '<th>Prima recalculada</th><th>Prima KACTUS</th><th>Dif.</th>'+
+      '<th>Proc.</th><th>Tarifa</th><th>−R.exenta</th><th>Saldo cupo</th>'+
+      '<th>Base grav.</th><th>Ret. recalc.</th><th>Ret. KACTUS</th><th>Dif.</th>'+
+    '</tr></thead><tbody>'+
+    F.map(function(x){
+      var dp=x.sal?x.difPrima:null, dr=x.difRet;
+      return '<tr>'+
+        '<td class="mono">'+x.cedula+'</td>'+
+        '<td>'+esc(x.nombre)+(x.sinSalario?'<span class="sub-mn">sin salario básico en el PDF</span>':'')+
+          (x.pendiente?'<span class="sub-mn" style="color:#C45B2E">vacaciones pendientes'+
+            (x.sinPar?' · sin par para tomar el derecho':' · 108 por derecho causado')+'</span>':'')+'</td>'+
+        '<td class="mn">'+(x.dias||'—')+'</td>'+
+        '<td class="mn">'+cop(x.sal)+'</td>'+
+        (x.oficial
+          ? '<td class="mn">'+dec2(x.tramo*100)+'%</td>'
+          : '<td class="mn'+(x.sal&&!x.escala?' neg':'')+'">'+
+            (x.escala?esc(x.escala.nivel)+' g'+x.escala.grado:(x.sal?'fuera de la escala':'—'))+'</td>')+
+        '<td class="mn">'+cop(x.doceava)+
+          (x.sumaFac?'<span class="sub-mn">de '+cop(x.sumaFac)+'</span>':'')+'</td>'+
+        '<td class="mn">'+cop(x.salPrima)+'</td>'+
+        '<td class="mn">'+(x.sal?cop(x.primaCalc):'—')+'</td>'+
+        '<td class="mn">'+cop(x.primaK)+'</td>'+
+        '<td class="mn '+(dp===null?'':(Math.abs(dp)>1000?'neg':'ok'))+'">'+(dp===null?'—':cop(dp))+'</td>'+
+        '<td class="mn">'+(x.proc?'P'+x.proc:'—')+'</td>'+
+        '<td class="mn">'+(x.q===null||x.q===undefined?'—':dec2(x.q)+'%')+'</td>'+
+        '<td class="mn">'+cop(x.exenta)+'</td>'+
+        '<td class="mn'+(x.saldo<=0?' neg':'')+'">'+cop(x.saldo)+'</td>'+
+        '<td class="mn">'+cop(x.bg)+'</td>'+
+        '<td class="mn">'+(x.retCalc===null?'—':cop(x.retCalc))+'</td>'+
+        '<td class="mn">'+cop(x.retK)+'</td>'+
+        '<td class="mn '+(dr===null?'':(Math.abs(dr)>1000?'neg':'ok'))+'">'+(dr===null?'—':cop(dr))+'</td>'+
+      '</tr>';
+    }).join('')+
+    '</tbody></table></div>'+
   '</div>';
 }
 
@@ -7838,6 +9364,32 @@ function verificarEntrega(){
       (S.ibcMesLabel?' ('+S.ibcMesLabel+')':'')+'.');
   } else {
     add('OK','IBC del mes anterior','Sin novedades en el período.');
+  }
+
+  /* ── 3bis. Permanencia del procedimiento en el año gravable ────────── */
+  var cp=consistenciaProcedimiento();
+  if(cp && cp.corridas<2){
+    add('OK','Permanencia del procedimiento',
+      'Solo hay una corrida del año cargada: el control necesita al menos dos para comparar. '+
+      'Archive los meses anteriores en la pestaña Histórico.');
+  } else if(cp && !cp.filas.length){
+    add('OK','Permanencia del procedimiento',
+      'Ninguno de los '+cp.evaluados+' servidores evaluados cambió de procedimiento '+
+      'en las '+cp.corridas+' corridas de '+cp.anio+' revisadas.');
+  } else if(cp){
+    add('ADVIERTE','Permanencia del procedimiento',
+      cp.filas.length+' servidor(es) fueron liquidados por Procedimiento 1 en unos períodos '+
+      'y por Procedimiento 2 en otros dentro de '+cp.anio+': '+
+      cp.filas.slice(0,4).map(function(f){
+        return esc(f.nombre)+' ('+f.pasos.map(function(x){return 'P'+x.p;}).join('→')+')';
+      }).join(', ')+(cp.filas.length>4?' y '+(cp.filas.length-4)+' más':'')+'. '+
+      'El procedimiento lo elige el agente retenedor y debe mantenerse todo el año gravable; '+
+      'el cambio solo rige desde enero del año siguiente (Concepto DIAN 1564 de 2018, '+
+      'descriptor 2.12).',
+      'Verifique si el porcentaje fijo calculado en diciembre se cargó antes de cerrar la '+
+      'nómina de enero. Lo habitual es que el aplicativo se vaya a la tabla del Art. 383 '+
+      'cuando no encuentra el porcentaje, y lo tome apenas aparece el cálculo de junio.',
+      'retencion','difs');
   }
 
   /* ── 4. Base para el Procedimiento 2 ───────────────────────────────── */
@@ -8320,13 +9872,51 @@ function vParams(){
     pf('p-aux','Aux. transporte',P.aux,'Dec. 1572/2025')+
     pf('p-uvt','UVT 2026',P.uvt,'Res. DIAN 000238/2025')+
     pf('p-uvt25','UVT 2025 (P2)',P.uvt25,'Res. DIAN 000174/2024')+
-    pf('p-n790','N divisor 790 UVT',P.n790,'12=normativo; 1=KACTUS')+
+
     pf('p-saludT','Salud trabajador %',P.saludT*100,'Ley 100/1993')+
     pf('p-penT','Pensión trabajador %',P.penT*100,'Ley 100/1993')+
     pf('p-arl','ARL por defecto %',P.arl*100,'solo si falta la clase')+
     pf('p-bspBase','BSP base (Dec.0320)',P.bspBase,'Dec. 0320/2026')+
     pf('p-bspT1','BSP tarifa ≤ base %',P.bspT1*100,'Dec. 0320/2026')+
     pf('p-bspT2','BSP tarifa > base %',P.bspT2*100,'Dec. 0320/2026')+
+    '</div>'+
+    '<h3 style="margin-top:20px">Cupo de renta exenta del 25%</h3>'+
+    '<div class="info-box">'+
+      'El numeral 10 del art&iacute;culo 206 del E.T. limita esta renta exenta '+
+      '<b>anualmente a 790 UVT</b> ('+cop(790*P.uvt)+' para 2026). El tope mensual de 240 UVT '+
+      'qued&oacute; derogado por la Ley 2277 de 2022, y el Concepto DIAN 3966 de 2023 confirma '+
+      'que lo que debe observarse es el l&iacute;mite anual. Se verific&oacute; contra doce corridas '+
+      'de n&oacute;mina de 2026 que KACTUS reconoce el 25% completo hasta agotar el cupo del a&ntilde;o.'+
+    '</div>'+
+    '<div class="pf" style="max-width:640px">'+
+      '<label><input type="radio" name="mcupo" id="mc-anual"'+(P.modoCupo?' checked':'')+'> '+
+        '<b>Cupo anual acumulado</b> <span class="pnote">790 UVT al a&ntilde;o, arrastrado mes a mes '+
+        '(criterio normativo y el que usa KACTUS)</span></label>'+
+    '</div>'+
+    '<div class="pf" style="max-width:640px">'+
+      '<label><input type="radio" name="mcupo" id="mc-pro"'+(P.modoCupo?'':' checked')+'> '+
+        'Reparto mensual fijo <span class="pnote">790 &divide; N cada mes, sin arrastrar saldo. '+
+        'Solo para comparar criterios</span></label>'+
+    '</div>'+
+    '<div class="pf" style="max-width:640px;margin-left:24px">'+
+      '<label>Divisor N '+
+        '<select id="p-n790sel" style="margin-left:6px">'+
+          [12,6,4,3,2,1].map(function(n){
+            return '<option value="'+n+'"'+(Number(P.n790)===n?' selected':'')+'>'+n+
+              ' &nbsp;&rarr;&nbsp; '+cop((790/n)*P.uvt)+' al mes'+
+              (n===12?'  (790 UVT repartidas en el a\u00f1o)':
+               n===1 ?'  (las 790 UVT completas cada mes)':'')+
+            '</option>';
+          }).join('')+
+        '</select>'+
+      '</label>'+
+      '<div class="pnote" style="margin-top:4px">'+
+        'Con <b>N = 12</b> el tope mensual queda en '+cop((790/12)*P.uvt)+': recorta la renta exenta '+
+        'en los meses de primas y bonificaciones. Con <b>N = 1</b> queda en '+cop(790*P.uvt)+', '+
+        'que ning\u00fan pago mensual alcanza, as\u00ed que en la pr\u00e1ctica equivale a no '+
+        'aplicar tope y el 25% pasa completo todos los meses. Ninguno de los dos controla el '+
+        'l\u00edmite anual del art\u00edculo 206.'+
+      '</div>'+
     '</div>'+
     '<button id="btn-ap" class="btn-exp" style="margin-top:12px">Aplicar y recalcular</button>'+
     '<div class="mini-note" style="margin:14px 0 0">Aplicación versión <b>v'+
@@ -8417,6 +10007,10 @@ function wire(){
   /* Only diff */
   var cd=qs('chk-diff');
   if(cd) cd.onchange=function(){S.onlyDiff=this.checked;render();};
+
+  /* Diferencias de retención en Excel */
+  var bdr=qs('btn-dif-ret');
+  if(bdr) bdr.onclick=exportDiferenciasRetencion;
 
   /* PILA inputs — live update */
   document.querySelectorAll('.pila-in').forEach(function(inp){
@@ -8518,6 +10112,40 @@ function wire(){
     b.disabled=false; b.textContent='📄 Acta Resumen FO-GD-11';
   };
   /* ---- Histórico ---- */
+  /* Prima de navidad */
+  ['pub','ofi'].forEach(function(r){
+    var el=qs('inp-prima-'+r);
+    if(!el) return;
+    el.onchange=function(){
+      var f=this.files&&this.files[0];
+      if(!f) return;
+      S.primaMsg=''; S.loading=true; render();
+      var rd=new FileReader();
+      rd.onerror=function(){ S.loading=false; S.primaMsg='No se pudo leer el archivo'; render(); };
+      rd.onload=function(ev){
+        cargarPrimaNavidad(ev.target.result,f.name,(r==='pub'?'publico':'oficial'),function(res){
+          S.loading=false;
+          if(!res.ok){ S.primaMsg=res.msg; }
+          else { S.primaMsg=''; S.view='prima'; }
+          render();
+        });
+      };
+      rd.readAsArrayBuffer(f);
+    };
+  });
+  var bpo=qs('btn-prima-otro');
+  if(bpo) bpo.onclick=function(){ S.prima=null; render(); };
+  var bpx=qs('btn-prima-xls');
+  if(bpx) bpx.onclick=exportPrimaNavidad;
+  Array.prototype.forEach.call(document.querySelectorAll('.chk-fac'),function(c){
+    c.onchange=function(){
+      var cod=this.dataset.cod, sel=factoresActivos().slice();
+      var i=sel.indexOf(cod);
+      if(this.checked){ if(i<0) sel.push(cod); } else if(i>=0) sel.splice(i,1);
+      S.primaFactores=sel; render();
+    };
+  });
+
   var ihp=qs('inp-hist-pub');
   if(ihp) ihp.onchange=function(){ if(this.files.length) archivarLote(this.files,'publico'); };
   var iho=qs('inp-hist-ofi');
@@ -8723,7 +10351,8 @@ function wire(){
     S.P.aux=g('p-aux')||S.P.aux;
     S.P.uvt=g('p-uvt')||S.P.uvt;
     S.P.uvt25=g('p-uvt25')||S.P.uvt25;
-    S.P.n790=g('p-n790')||S.P.n790;
+    var mca=qs('mc-anual'); if(mca) S.P.modoCupo=!!mca.checked;
+    var nse=qs('p-n790sel'); if(nse) S.P.n790=parseFloat(nse.value)||S.P.n790;
     S.P.saludT=(g('p-saludT')||4)/100;
     S.P.penT=(g('p-penT')||4)/100;
     S.P.arl=(g('p-arl')||6.96)/100;

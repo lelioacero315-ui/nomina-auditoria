@@ -15,9 +15,9 @@ reconstruye el cálculo normativo para contrastarlo servidor por servidor.
   (Decreto 1072 de 2015, artículo 2.2.4.3.5), tomada de la planilla PILA del período
   o de la caracterización de planta. No se aplica una tarifa única a toda la entidad.
 - **Retención en la fuente** — depuración del artículo 388 del Estatuto Tributario
-  sobre la base del Prototipo 102, con la tabla del artículo 383, el límite de renta
-  exenta de 790 UVT anuales y la aproximación del artículo 577. Identifica si el
-  sistema aplicó Procedimiento 1 o 2 a partir del campo CANTIDAD del concepto 513.
+  sobre la base del Prototipo 102, con la tabla del artículo 383, el cupo anual de renta
+  exenta de 790 UVT arrastrado mes a mes y la aproximación del artículo 577. Identifica
+  si el sistema aplicó Procedimiento 1 o 2 a partir del campo CANTIDAD del concepto 513.
 - **Aportes parafiscales** — base del Prototipo 159, sin el tope de 25 SMLMV, que es
   propio de la seguridad social.
 - **Novedades** — IBC del mes inmediatamente anterior en vacaciones, incapacidades y
@@ -112,6 +112,41 @@ en el reporte de KACTUS cada servidor cierra con una línea TOTAL IDENTIFICACION
 que si se reconocen menos encabezados que líneas de total, falta alguno. Ese control
 **bloquea la entrega** y dice cuántos faltan.
 
+## El cupo de las 790 UVT es anual, no mensual
+
+El numeral 10 del artículo 206 del Estatuto Tributario reconoce como renta exenta el 25 %
+de los pagos laborales, **limitado anualmente a 790 UVT**. El tope mensual de 240 UVT que
+existía antes quedó derogado por la Ley 2277 de 2022, y el Concepto DIAN 3966 de 2023
+confirma que lo que debe observarse es "su límite anual en los pagos realizados a cada
+persona natural".
+
+La aplicación lo trata así: cada mes reconoce el 25 % completo del subtotal depurado
+mientras quede cupo, en el período del agotamiento aplica el saldo que reste, y desde el
+siguiente la base se liquida sin exención. El consumo de los meses anteriores sale del
+histórico, de modo que **el saldo solo es confiable si están archivados todos los meses
+del año gravable anteriores al que se está revisando**. La pestaña Retención avisa cuántos
+faltan y advierte que el saldo está sobrestimado cuando los hay.
+
+Esto se verificó contra doce corridas de nómina de 2026 de la Gobernación —2.715
+liquidaciones de 241 servidores—: el 95 % reproduce al peso lo que KACTUS retuvo, incluido
+el mes del agotamiento con su saldo parcial. Prorratear 790 ÷ 12 no reproduce ninguno de
+esos meses y genera falsos positivos en los períodos con primas y bonificaciones.
+
+La columna **Saldo 790 UVT** de la pestaña Retención muestra lo que le queda a cada
+servidor. Queda en rojo cuando está agotado y en ámbar cuando baja del 12 % del cupo, que
+es la señal de que ese servidor va a liquidar la prima de navidad sin exención.
+
+Un mes puede tener más de una corrida —la nómina regular y, por ejemplo, la de prima—, y
+las dos consumen cupo. Al archivar una segunda corrida del mismo período la aplicación ya
+no reemplaza la anterior: la guarda aparte y suma las dos. Si se pisaran, el acumulado
+quedaría corto y la renta exenta del mes siguiente saldría mayor de lo que corresponde.
+
+En Parámetros se puede cambiar de criterio y, si se elige el reparto fijo, escoger el
+divisor: **12** deja el tope mensual en 65,83 UVT y recorta la exención en los meses de
+primas; **1** lo deja en las 790 UVT completas, que ningún pago mensual alcanza, así que
+equivale a no aplicar tope. Ninguno de los dos controla el límite anual. Están ahí para
+comparar criterios, no porque corresponda aplicarlos.
+
 ## Historial de retención
 
 En la pestaña Retención, la aplicación contrasta la retención de cada servidor contra la
@@ -139,6 +174,10 @@ El historial va al libro de Excel en la hoja **HISTORIAL RETENCIÓN**, y a la re
 casos para la técnica —pero ahí solo los que no cuadran: una retención que subió porque
 entró una prima es lo que debía pasar y no es trabajo para nadie.
 
+Para sentarse a revisar con calma, el botón **Diferencias en Excel** de la pestaña
+Retención saca un libro aparte, dedicado solo a eso, con la retención del mes anterior en
+una columna propia como base de revisión. Está descrito más abajo, en Entregables.
+
 Requiere que el mes de comparación esté archivado en la pestaña Histórico. Los meses
 archivados con versiones anteriores de la aplicación no guardaban el detalle de retención
 por servidor; si selecciona uno de esos, la aplicación lo dice y basta con volver a
@@ -155,7 +194,7 @@ empujan sobre el umbral.
 
 Para cualquier servidor con retención, la aplicación reconstruye la cadena completa: los
 conceptos del mes que suman al Prototipo 102 uno por uno, los aportes obligatorios que
-restan, la renta exenta del 25 % con su tope de 790 UVT anuales, la base gravable en pesos
+restan, la renta exenta del 25 % con el saldo del cupo anual, la base gravable en pesos
 **y en UVT**, el umbral de 95 UVT, el tramo que aplica y la retención aproximada al mil del
 artículo 577.
 
@@ -198,6 +237,161 @@ parámetros de vigencia desactualizados.
 Cada control que falla trae un botón **Corregir** que lleva a la pestaña donde está el
 problema, activa el filtro que aísla los casos y resalta los campos pendientes.
 
+## Corridas de prima y permanencia del procedimiento
+
+Una corrida de prima liquida la retención en el **concepto 511** y no en el 513. La
+aplicación lee los dos: sin eso, los 226 servidores de la corrida de prima de julio de
+2026 salían marcados como "falta retención" y la cifra liquidada se reportaba en cero.
+La tarifa se toma del mismo campo CANTIDAD del 511.
+
+El procedimiento de retención lo elige el agente retenedor y debe mantenerse durante todo
+el año gravable; el cambio solo rige desde enero del año siguiente (Concepto DIAN 1564 de
+2018, descriptor 2.12). La verificación previa recorre ahora las corridas archivadas del
+año más la que está en pantalla y marca a quien aparezca liquidado por los dos
+procedimientos. En la planta de 2026 encontró cinco casos, todos con el mismo patrón:
+tabla del artículo 383 los primeros meses y porcentaje fijo desde julio, que es cuando
+entra el cálculo de junio.
+
+## Lo que el modelo no reproduce
+
+De 1.466 liquidaciones con retención de 2026, el modelo reproduce al peso el 90,8 %. El
+9,2 % restante se concentra en períodos con vacaciones o primas: prima de vacaciones en el
+28 % de los casos, bonificación de recreación en el 28 %, sueldo en vacaciones en el 22 %.
+
+No obedecen a una regla común. En veintitrés casos la renta exenta que KACTUS aplicó queda
+por debajo del 25 %, y en siete por encima del 40 % del artículo 388. Se probó excluir de
+la base distintas combinaciones de conceptos y ninguna recupera más de un caso, así que no
+se corrigen por fórmula: hay que mirarlos uno por uno. Cuando el diagnóstico queda en
+"Revisar", la nota dice ahora qué conceptos no ordinarios trae el período, para saber por
+dónde empezar.
+
+## Prima de navidad
+
+Pestaña propia. Se carga la corrida del concepto 113 —no la prenómina ordinaria— y la
+aplicación hace dos cosas: recalcula el valor de la prima y verifica la retención.
+
+**El valor.** El artículo 32 del Decreto 1045 de 1978 fija la prima en un mes de salario
+del cargo a 30 de noviembre, pagadera en la primera quincena de diciembre, y proporcional
+por cada mes completo cuando no se sirvió el año civil. El artículo 33 dice qué entra en
+ese "mes de salario", y es **lista cerrada**: asignación básica, incrementos por antigüedad
+de los artículos 49 y 97 del Decreto 1042 de 1978, gastos de representación, prima técnica,
+auxilios de alimentación y transporte, prima de servicios, prima de vacaciones y
+bonificación por servicios prestados. Los factores anuales entran por su doceava, que la
+aplicación toma de las corridas del año archivadas en Histórico.
+
+Los factores son seleccionables con casillas. Vienen marcados los del artículo 33; horas
+extras, recargos y dominicales aparecen desmarcados y rotulados como fuera de esa lista,
+para poder comparar criterios sin confundirlos.
+
+**La retención.** Base = prima menos el 25 % de renta exenta, limitada al saldo del cupo
+anual de 790 UVT que ya vienen consumiendo los meses anteriores. En Procedimiento 1 la
+tabla del artículo 383 se aplica a la prima **por separado**, como ordena el parágrafo del
+artículo 385 del E.T. para la prima de navidad del sector público; en Procedimiento 2 se
+aplica el porcentaje fijo certificado. Se aproxima al múltiplo de mil (artículo 577).
+
+Contra la corrida de diciembre de 2026 de Empleados Públicos, la retención se reproduce al
+peso en 101 de 115 servidores. Los que no reproducen muestran una renta exenta implícita
+cercana al 28 %, lo que apunta a deducciones del artículo 387 certificadas por el servidor
+que no se pueden conocer desde el PDF.
+
+El libro de Excel trae cuatro hojas: PARAMETROS, BASE con el recálculo formulado, FACTORES
+con lo causado por concepto, y CÓMO SE LEE.
+
+## Prima de navidad de trabajadores oficiales
+
+El artículo 32 del Decreto 1045 de 1978 fija la prima en un mes de salario *«salvo que la
+ley o una convención establezca otra cosa»*, de modo que la lista cerrada del artículo 33
+no gobierna a este régimen. Los datos lo confirman: la prima de los oficiales va de 1,3453
+a 1,4959 veces el salario básico, contra 1,12 de los empleados públicos.
+
+La lista de factores que usa la aplicación **no sale del articulado**, que todavía no se
+ha visto. Se obtuvo por búsqueda exhaustiva contra las 32 primas realmente liquidadas en
+diciembre de 2026, probando todas las combinaciones de trece conceptos candidatos con
+prueba de coincidencia exacta al peso. La ganadora reproduce 26 de las 32:
+
+> prima = salario básico + 1/12 de (concepto 104 + 106 + 111 + 110 + 108 + 114)
+
+El concepto 108 entra por lo acumulado, y por el **derecho causado** cuando el servidor no
+disfrutó vacaciones. Los conceptos 104, 106, 111 y 114 entran por su **parámetro** —monto fijo por doce,
+tramo de antigüedad por doce, 50 % del básico—, no por lo acumulado, porque la prima
+cubre de diciembre del año anterior a noviembre del actual y el histórico rara vez tiene
+esos doce meses. El 110 y el 108 entran por el acumulado real.
+
+Los conceptos 117 (100 % del básico en junio) y 112 (35 %) **no son factores**. Si se
+activan en las casillas, el cuadre de los 26 se desarma por completo. Esa verificación se
+puede hacer desde la propia aplicación en dos clics.
+
+**Factores causados, no pagados.** La prima se arma con lo causado en el período, no con
+lo pagado. Cuatro servidores —SANDOVAL CHAQUEA, HERNANDEZ AMADO, CABRERA MENDOZA y OBANDO
+GONZALEZ— no registran un peso de los conceptos 107, 108 ni 155 en todo el año porque no
+disfrutaron vacaciones y las tienen pendientes de liquidar en diciembre. La prima de
+vacaciones sí se causó, de modo que su doceava entra, tomada del derecho que corresponde
+al grupo de igual salario básico y tramo de antigüedad.
+
+Con ese criterio SANDOVAL y HERNANDEZ reproducen con diferencia de **cero pesos**, lo que
+confirma que así es como liquida KACTUS. CABRERA queda en $86 y OBANDO en $231.943, este
+último porque es el único con tramo de antigüedad en 0 % y no hay par del cual tomar el
+derecho. La aplicación los marca para que se confirmen contra la hoja de vida de
+vacaciones: es una lista de verificación, no un hallazgo.
+
+Los otros cuatro que no reproducen —ALBARRACIN, FONSECA, NOSSA y GARCIA FERNANDEZ—
+disfrutaron vacaciones parciales y quedan con diferencias de $20.901 a $108.617.
+
+**Mientras no se vea el texto de la convención, esta lista es un resultado estadístico,
+no una norma.**
+
+## Reglas de los conceptos convencionales
+
+Derivadas de las once prenóminas mensuales de 2026 y de la corrida de prima de servicios.
+Cada una se cumple sin una sola excepción: **798 verificaciones, cero descuadres**.
+
+| Concepto | Regla | Comportamiento |
+|---|---|---|
+| 104 | monto fijo de $293.932 al mes | igual para todos sin importar el salario |
+| 106 | monto fijo de $254.996 al mes | misma mecánica |
+| 111 | escala discreta del básico: 0 % / 3,20 % / 7 % / 9 % / 12 % | mensual; 28 de 32 en el 12 % |
+| 114 | 50,00 % exacto del básico | esporádico, por aniversario |
+| 117 | 100,00 % exacto del básico | una sola vez al año, en junio |
+| 112 | 35,00 % exacto del básico | una sola vez al año, en junio |
+
+El 104 y el 106 se prorratean por días. Dividiendo el 104 pagado entre su monto fijo se
+obtiene la fracción de mes que liquidó el sistema, y con ella se verifican los demás sin
+depender de ningún campo de días del PDF: las fracciones observadas salen todas en días
+enteros (7, 8, 20, 23, 27 y 30).
+
+El concepto 110 no se verifica contra una regla: va de 1,0556 a 1,2043 veces el básico con
+quince valores distintos, lo que indica que él mismo se liquida sobre un salario con
+factores adentro.
+
+**Los nombres convencionales de estos conceptos no están confirmados.** La aplicación los
+identifica por código a propósito.
+
+## Escala salarial — Decreto 0077 de 2026
+
+Pestaña propia. El Decreto 0077 del 7 de abril de 2026 fija el incremento de la vigencia
+en **7 %**: el IPC total de 2025 certificado por el DANE en 5,1 % más 1,9 puntos acordados
+en el pliego sindical de 2025, con efectos fiscales retroactivos al 1º de enero. Ese
+retroactivo de enero a marzo se pagó en la corrida de abril por el concepto 146.
+
+La aplicación trae cargada la tabla del artículo 1º —cinco niveles por diez grados— y
+contrasta el salario básico de cada servidor contra ella, identificando nivel y grado.
+Verificado: los 222 salarios básicos de noviembre de 2026 coinciden uno a uno con la
+tabla, sin un solo valor por fuera.
+
+**Los trabajadores oficiales no están cubiertos.** El decreto se dirige en su propio
+título a los empleados públicos de la planta del nivel central, y los oficiales subieron
+**8,500 %**, punto y medio por encima, los 33 sin excepción. Ese diferencial tiene que
+estar escrito en algún artículo de la convención.
+
+Dos advertencias de lectura. La primera: el campo de salario básico del PDF se queda
+rezagado un par de meses después de un cambio, mientras el concepto 101 ya viene correcto;
+antes de reportar una fila como "fuera de la escala", compárela contra el 101. Se verificó
+que ese rezago no se propaga a la prima de navidad. La segunda: al Gobernador el 7 % no se
+le aplicó en abril sino en **octubre**, con un retroactivo de $9.869.507 en el concepto
+146, probablemente porque su salario depende de los límites máximos del Decreto 0323 de
+2026 del Gobierno Nacional y ese trámite va por aparte. Ese retroactivo cae todo en un mes
+y mueve la base de retención de octubre de manera brusca.
+
 ## Entregables
 
 **Libro de auditoría en Excel** — once hojas fijas y hasta cinco más según lo que se haya
@@ -236,6 +430,36 @@ quedó conforme, para no repetir revisión sobre lo que ya está bien.
 **Sustentación técnica de retención, en Word** — el soporte de un caso puntual, con la
 depuración paso a paso hasta el cruce del umbral de las 95 UVT. Se genera por servidor
 desde la pestaña Retención.
+
+**Libro de diferencias de retención en Excel** — seis hojas, aparte del libro de auditoría,
+para una sola cosa: revisar la retención del mes con la del mes anterior al lado. Se baja
+con el botón *Diferencias en Excel* de la pestaña Retención.
+
+- **DIFERENCIAS** — los casos en que el cálculo normativo no reproduce lo retenido por
+  KACTUS, de mayor a menor diferencia. Es la hoja de trabajo.
+- **TODOS LOS SERVIDORES** — la nómina completa en orden alfabético, con y sin diferencia,
+  para confirmar que a quien no aparece en la hoja anterior sí se le revisó.
+- **CONCEPTOS QUE CAMBIARON** — un renglón por cada concepto del Prototipo 102 que entró,
+  salió o cambió de valor frente al mes archivado. Es lo que responde la pregunta que
+  siempre llega: por qué a este servidor le retuvieron más que el mes pasado.
+- **RESUMEN**, **PARAMETROS** y **CÓMO SE LEE**.
+
+Las dos hojas de detalle llevan treinta y un columnas que recorren la depuración completa:
+base del Prototipo 102, aportes obligatorios, renta exenta teórica, tope, renta exenta
+aplicada, base gravable, base en UVT, tramo del artículo 383 con su tarifa marginal, lo
+esperado, lo retenido y la diferencia. Enseguida vienen las del mes anterior —**retención,
+base gravable, variación de una y de otra, y método**— que son las que convierten el libro
+en una revisión y no en una foto.
+
+Todo lo calculable va como fórmula contra la hoja PARAMETROS. La tabla del artículo 383
+está escrita dentro de la celda, tramo por tramo, con la aproximación al múltiplo de mil
+del artículo 577: se puede abrir, seguir y cambiarle la UVT sin creerle nada a la
+aplicación. En los servidores por Procedimiento 2 esa columna queda informativa, porque
+el porcentaje fijo certificado del artículo 386 manda sobre la tabla.
+
+El libro sale con el filtro puesto en la fila 4 pero sin los paneles inmovilizados: la
+librería que escribe el archivo no soporta esa propiedad. Con treinta y un columnas
+conviene inmovilizarlos a mano una vez, con el cursor en C5.
 
 **Acta Resumen FO-GD-11** — réplica del formato institucional, con el encabezado del
 escudo repetido en todas las páginas.
@@ -329,7 +553,10 @@ La versión también queda estampada en el pie de los documentos que se generan 
 INSTRUCCIONES del libro, de modo que de un informe ya entregado se puede saber con qué
 versión se produjo. Y queda en el archivo de respaldo.
 
-Versión actual: **v5.9**, del 24 de noviembre de 2026.
+Versión actual: **v5.16**, del 3 de diciembre de 2026. Último cambio: en la prima de
+navidad de trabajadores oficiales el concepto 108 entra por el derecho causado cuando el
+servidor tiene vacaciones pendientes de liquidar, con lo que el modelo sube a 26
+reproducciones exactas sobre 32.
 
 ## Parámetros de la vigencia
 
@@ -342,8 +569,18 @@ quien manda es la planilla o la planta.
 
 - Las hojas VERIF. PRESTACIONES, PRESTACIONES (LIQUIDACIÓN) y COMPARATIVO del libro de
   referencia todavía no se generan.
-- La convención colectiva de SINTRADECARE no está parametrizada para Trabajadores
-  Oficiales; por ahora la prima de clima y la semestral usan valores aproximados.
+- **El texto de la convención colectiva.** Los parámetros de los seis conceptos
+  convencionales están verificados uno por uno contra las once prenóminas, pero la lista
+  de factores de la prima de navidad es un resultado estadístico —24 de 32— y los nombres
+  de los conceptos siguen sin confirmar. Hacen falta los artículos sobre prima de navidad,
+  prima de clima, prima semestral, bonificación por servicios prestados y auxilio de
+  alimentación, y el que declare qué pagos no constituyen factor salarial, más el que
+  sustente el 8,5 % de incremento frente al 7 % del decreto.
+- Cuatro servidores oficiales con vacaciones parciales quedan con diferencias de $20.901 a
+  $108.617 en la prima de navidad, y OBANDO GONZALEZ en $231.943 por no tener par del cual
+  tomar el derecho causado del concepto 108.
+- La maestra de conceptos de KACTUS: 19 de los 28 códigos de devengo de empleados públicos
+  siguen sin confirmar, y los de oficiales tampoco tienen nombre.
 
 ## Advertencia
 
