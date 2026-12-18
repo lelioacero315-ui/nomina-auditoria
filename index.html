@@ -161,7 +161,7 @@ var XLSX={};function make_xlsx_lib(a){a.version="0.18.5",a.style_version="1.2.0"
  *
  * Al cambiar la aplicacion hay que subir APP_VER y APP_FECHA.
  * ======================================================================= */
-var APP_VER='5.25';
+var APP_VER='5.26';
 var APP_FECHA='17/12/2026';
 var APP_NOTA='Sin porcentaje fijo certificado ya no se muestra un guion: por el artículo 385 del Estatuto Tributario rige el Procedimiento 1, y la app indica el tramo marginal del artículo 383 en que cae la base';
 
@@ -7774,7 +7774,8 @@ function vDetalle(){
   var dd=(S.data&&S.data.descuadres)||[];
   var avisoCruce = dd.length ?
     '<div class="section" data-cruce="1" style="border-left:4px solid #DC2626">'+
-      '<h2 style="color:#DC2626">⚠ Cruce de datos detectado en el PDF</h2>'+
+      '<h2 style="color:#DC2626">⚠ Cruce de datos detectado en el PDF '+
+        '<span style="font-size:12px;font-weight:400;color:#6B7280">· leído con la v'+APP_VER+'</span></h2>'+
       '<div class="info-box" style="border-left-color:#DC2626">'+
         'Los conceptos capturados para estos servidores no cuadran contra su propia línea '+
         '<b>TOTAL IDENTIFICACION</b> del PDF.'+
