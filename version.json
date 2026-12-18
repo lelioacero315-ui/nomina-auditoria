@@ -1,0 +1,5 @@
+{
+  "version": "5.27",
+  "fecha": "18/12/2026",
+  "nota": "Botón de actualización en la barra superior: la aplicación compara su versión con la publicada en el repositorio y avisa en los dos sentidos"
+}

@@ -161,9 +161,76 @@ var XLSX={};function make_xlsx_lib(a){a.version="0.18.5",a.style_version="1.2.0"
  *
  * Al cambiar la aplicacion hay que subir APP_VER y APP_FECHA.
  * ======================================================================= */
-var APP_VER='5.26';
-var APP_FECHA='17/12/2026';
-var APP_NOTA='Sin porcentaje fijo certificado ya no se muestra un guion: por el artículo 385 del Estatuto Tributario rige el Procedimiento 1, y la app indica el tramo marginal del artículo 383 en que cae la base';
+var APP_VER='5.27';
+var APP_FECHA='18/12/2026';
+
+/* -------------------------------------------------------------------------
+ * CHEQUEO DE VERSIÓN PUBLICADA
+ * La aplicación consulta un archivo version.json de 100 bytes en el
+ * repositorio y compara su número con el de este archivo. No envía nada:
+ * es una petición GET sin cuerpo, y la nómina nunca sale del navegador.
+ * Se puede apagar desde la pestaña Parámetros.
+ * ---------------------------------------------------------------------- */
+var REPO_URL='https://lelioacero315-ui.github.io/nomina-auditoria/';
+var VER_URL =REPO_URL+'version.json';
+
+function cmpVer(a,b){
+  var A=String(a||'0').split('.').map(Number), B=String(b||'0').split('.').map(Number);
+  for(var i=0;i<Math.max(A.length,B.length);i++){
+    var x=A[i]||0, y=B[i]||0;
+    if(x!==y) return x<y?-1:1;
+  }
+  return 0;
+}
+function chequeoApagado(){
+  try{ return localStorage.getItem('nom_sin_chequeo')==='1'; }catch(e){ return false; }
+}
+function chequearVersion(manual){
+  if(!manual && chequeoApagado()){ S.verEstado='apagado'; return; }
+  if(typeof fetch!=='function'){ S.verEstado='sin-red'; if(manual) render(); return; }
+  S.verEstado='buscando'; if(manual) render();
+  fetch(VER_URL+'?t='+Date.now(),{cache:'no-store'})
+    .then(function(r){ if(!r.ok) throw new Error('http'); return r.json(); })
+    .then(function(j){
+      if(!j||!j.version) throw new Error('json');
+      S.verRemota=j; S.verEstado='ok'; render();
+    })
+    .catch(function(){ S.verEstado='sin-red'; S.verRemota=null; if(manual) render(); });
+}
+function actualizarApp(){
+  var hay=!!(S.data||(S.ws&&(S.ws.publico&&S.ws.publico.data||S.ws.oficial&&S.ws.oficial.data)));
+  if(hay && !confirm('Se va a recargar la aplicación para traer la versión publicada.\n\n'+
+     'La prenómina que tiene cargada se restaura desde el autoguardado, pero si algo quedara '+
+     'por fuera habría que volver a cargar el PDF. ¿Continuar?')) return;
+  try{ guardarEstado(); }catch(e){}
+  location.replace(location.pathname+'?v='+Date.now());
+}
+/* Chip de la barra superior. Habla en los dos sentidos: avisa cuando lo
+   publicado es más nuevo que lo abierto, y también cuando lo abierto es más
+   nuevo que lo publicado — que es el aviso de que falta subir al repositorio. */
+function chipVersion(){
+  var j=S.verRemota;
+  if(S.verEstado==='buscando')
+    return '<span class="top-ver" style="opacity:.6">buscando…</span>';
+  if(!j||!j.version) return '';
+  var c=cmpVer(j.version,APP_VER);
+  if(c===0)
+    return '<span class="top-ver" title="Coincide con lo publicado en el repositorio" '+
+           'style="background:#DCFCE7;color:#166534">al día</span>';
+  if(c>0){
+    var esFile=(location.protocol==='file:');
+    var tit='Publicada el '+esc(j.fecha||'')+(j.nota?' · '+esc(j.nota):'');
+    return esFile
+      ? '<a class="btn-ver" href="'+esc(REPO_URL)+'" target="_blank" rel="noopener" title="'+tit+'">'+
+        '↑ Hay v'+esc(j.version)+' — abrir la publicada</a>'
+      : '<button class="btn-ver" id="btn-actualizar" title="'+tit+'">'+
+        '↑ Actualizar a la v'+esc(j.version)+'</button>';
+  }
+  return '<span class="btn-ver pend" title="El archivo abierto es más nuevo que el del '+
+         'repositorio. Falta subir index.html, README.md y version.json.">'+
+         'sin publicar (repo v'+esc(j.version)+')</span>';
+}
+var APP_NOTA='Botón de actualización en la barra superior: la aplicación compara su versión con la publicada en el repositorio y avisa en los dos sentidos';
 
 /* =========================================================================
  * PARÁMETROS NORMATIVOS 2026
@@ -425,6 +492,7 @@ function nuevoWS(){
 }
 
 var S={
+  verRemota:null, verEstado:null,
   P:Object.assign({},DEFAULT_P),
   data:null, computed:null,
   view:'resumen', search:'', onlyDiff:false,
@@ -7452,6 +7520,7 @@ function topbar(){
       '<span class="save-chip '+gCls+'" title="Autoguardado cada 30 s">●&nbsp;'+gTxt+hora+'</span>'+
       '<span class="top-ver" title="Versión de la aplicación · '+esc(APP_FECHA)+
         ' · '+esc(APP_NOTA)+'">v'+esc(APP_VER)+'</span>'+
+      chipVersion()+
     '</div>'+
     '<div class="top-right">'+
       '<select id="sel-reg" class="top-sel" title="Cada régimen guarda su información por separado">'+
@@ -10330,9 +10399,33 @@ function vParams(){
     '</div>'+
     '<button id="btn-ap" class="btn-exp" style="margin-top:12px">Aplicar y recalcular</button>'+
     '<div class="mini-note" style="margin:14px 0 0">Aplicación versión <b>v'+
-      esc(APP_VER)+'</b>, del '+esc(APP_FECHA)+'. Último cambio: '+esc(APP_NOTA)+'. '+
-      'Si la versión de este recuadro no coincide con la del repositorio, descargue de '+
-      'nuevo el archivo y vuelva a abrirlo.</div>'+
+      esc(APP_VER)+'</b>, del '+esc(APP_FECHA)+'. Último cambio: '+esc(APP_NOTA)+'.</div>'+
+    '<h3 style="margin-top:22px">Actualización</h3>'+
+    '<div class="info-box">'+
+      'La aplicación consulta un archivo <b>version.json</b> de unos cien bytes en el '+
+      'repositorio y compara su número con el de este archivo. Es una petición de lectura: '+
+      'no se envía nada, y la nómina sigue sin salir del navegador. Si lo publicado es más '+
+      'nuevo, en la barra superior aparece el botón para actualizar. Si lo que está abierto '+
+      'es más nuevo que lo publicado, el aviso es el contrario: falta subir al repositorio.'+
+      (S.verEstado==='sin-red'
+        ? ' <b>Ahora mismo no se pudo consultar</b>: puede ser que no haya red, que el archivo '+
+          'version.json todavía no esté subido, o que el navegador bloquee la consulta por '+
+          'estar abriendo la aplicación desde el disco en lugar de la página publicada.'
+        : '')+
+    '</div>'+
+    '<div class="ver-row">'+
+      '<button id="btn-chequear" class="btn-exp">Buscar actualización ahora</button>'+
+      '<label style="font-size:12px;display:inline-flex;align-items:center;gap:6px">'+
+        '<input type="checkbox" id="chk-chequeo"'+(chequeoApagado()?'':' checked')+'> '+
+        'Consultar al abrir la aplicación</label>'+
+      '<span style="font-size:12px;color:#6B7280">'+
+        (S.verEstado==='buscando'?'Consultando…':
+         S.verEstado==='apagado'?'Consulta desactivada':
+         S.verEstado==='sin-red'?'No se pudo consultar':
+         (S.verRemota&&S.verRemota.version)?('Publicada: v'+esc(S.verRemota.version)+
+            (S.verRemota.fecha?' · '+esc(S.verRemota.fecha):'')):'')+
+      '</span>'+
+    '</div>'+
     '<h3 style="margin-top:22px">Tarifas por clase de riesgo</h3>'+
     '<div class="info-box">'+
       'Tarifas del artículo 2.2.4.3.5 del Decreto 1072 de 2015 (antes artículo 13 del '+
@@ -10364,6 +10457,17 @@ function vParams(){
  * WIRE — eventos
  * ======================================================================= */
 function wire(){
+  /* Botón de actualización de la barra superior */
+  var ba=qs('btn-actualizar');
+  if(ba) ba.onclick=actualizarApp;
+  var bc=qs('btn-chequear');
+  if(bc) bc.onclick=function(){ chequearVersion(true); };
+  var sc=qs('chk-chequeo');
+  if(sc) sc.onchange=function(){
+    try{ localStorage.setItem('nom_sin_chequeo',this.checked?'0':'1'); }catch(e){}
+    if(this.checked) chequearVersion(true); else { S.verRemota=null; S.verEstado='apagado'; render(); }
+  };
+
   /* Archivos */
   var inp=qs('inp-nom');
   if(inp) inp.onchange=function(){if(this.files[0]) loadFile(this.files[0]);};
@@ -10786,6 +10890,12 @@ function wire(){
  * ======================================================================= */
 var CSS=`
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+.btn-ver{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:3px 10px;
+  border:0;border-radius:11px;font:600 11px Arial,sans-serif;cursor:pointer;
+  background:#1D4ED8;color:#fff;text-decoration:none;line-height:1.6}
+.btn-ver:hover{background:#1E40AF}
+.btn-ver.pend{background:#FEF3C7;color:#92400E;cursor:default}
+.ver-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px}
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Inter',system-ui,sans-serif;background:#F0EDE8;color:#1C1C1E;font-size:13px;line-height:1.5}
 
@@ -11085,6 +11195,8 @@ try {
   }
   iniciarAutoguardado();
   render();
+  /* Chequeo de versión: en segundo plano, sin bloquear el arranque */
+  try{ setTimeout(function(){ chequearVersion(false); },1200); }catch(e){}
   /* Punto de acceso para diagnóstico desde la consola del navegador (F12).
      Ej.: __auditoria.S.computed.rows.length  ·  __auditoria.guardarEstado() */
   window.__auditoria={

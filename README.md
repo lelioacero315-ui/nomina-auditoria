@@ -661,6 +661,39 @@ de parafiscales, y cada uno es una lista cerrada parametrizada en KACTUS. Un con
 el 833 **no está en ninguno de los tres**, de modo que no entra en ninguna base: aparece
 únicamente en el total de deducciones del cuadre.
 
+## El botón de actualización
+
+La aplicación es un solo archivo HTML, de modo que nada le avisa cuando sale una versión
+nueva: hay que acordarse de descargarla. Y al revés, nada avisa cuando el archivo de trabajo
+quedó más adelantado que el del repositorio. Las dos cosas ya cuestan tiempo real —una
+revisión se hizo con un archivo de doce versiones atrás y el hallazgo que reportó ya estaba
+corregido—, así que la aplicación ahora lo comprueba sola.
+
+Al abrirse consulta un archivo **`version.json`** de unos cien bytes en el repositorio y
+compara su número con el propio. Es una petición de lectura: no se envía nada, y la nómina
+sigue sin salir del navegador. La consulta se puede apagar desde la pestaña Parámetros, y
+desde ahí también se dispara a mano.
+
+El aviso habla en los dos sentidos, que es lo que lo hace útil:
+
+- **Lo publicado es más nuevo.** En la barra superior sale el botón `↑ Actualizar a la v5.xx`.
+  Recarga la página esquivando la caché del navegador, que es la causa de que un `Ctrl + F5`
+  a veces no baste. Si hay una prenómina cargada, pide confirmación y guarda antes de
+  recargar. Cuando la aplicación se abrió desde el disco, recargar no serviría de nada, así
+  que el botón se convierte en un enlace a la página publicada.
+- **Lo abierto es más nuevo.** Sale un distintivo ámbar que dice `sin publicar (repo v5.xx)`.
+  Ese es el recordatorio de subir `index.html`, `README.md` y `version.json`.
+- **Coinciden.** Un distintivo verde que dice `al día`.
+
+Si la consulta no responde —sin red, o el `version.json` todavía sin subir— no pasa nada: no
+se dibuja ningún distintivo y la aplicación sigue igual. El estado se puede ver en la pestaña
+Parámetros.
+
+**Al publicar hay que subir los tres archivos.** Si sube `index.html` y olvida
+`version.json`, la aplicación nueva se servirá a quien entre, pero seguirá diciendo que hay
+algo sin publicar. El `version.json` se genera con cada entrega y trae la versión, la fecha y
+el último cambio.
+
 ## Entregables
 
 **Libro de auditoría en Excel** — once hojas fijas y hasta cinco más según lo que se haya
@@ -822,11 +855,15 @@ La versión también queda estampada en el pie de los documentos que se generan 
 INSTRUCCIONES del libro, de modo que de un informe ya entregado se puede saber con qué
 versión se produjo. Y queda en el archivo de respaldo.
 
-Versión actual: **v5.25**, del 18 de diciembre de 2026. Último cambio: la nota del
-diagnóstico cuando no se practicó retención dejó de pedir que se *verifique* si hay
-certificado de Procedimiento 2, y pasa a decir lo que corresponde —que la tabla se liquida
-mes a mes, que el mes en que la base cruza las 95 UVT la retención se causa, y que sin
-certificado a la vista es un ajuste a practicar—.
+Versión actual: **v5.27**, del 18 de diciembre de 2026. Último cambio: botón de
+actualización en la barra superior, que compara la versión abierta con la publicada en el
+repositorio y avisa en los dos sentidos. La v5.26 estampó la versión en el aviso de cruce de
+datos, para que una captura de pantalla diga sola con qué archivo se produjo.
+
+En la v5.25 la nota del diagnóstico cuando no se practicó retención dejó de pedir que se
+*verifique* si hay certificado de Procedimiento 2, y pasa a decir lo que corresponde —que la
+tabla se liquida mes a mes, que el mes en que la base cruza las 95 UVT la retención se causa,
+y que sin certificado a la vista es un ajuste a practicar—.
 
 En la v5.24, del 17 de diciembre, sin porcentaje fijo certificado dejó de mostrarse un
 guion: la columna de método trae el tramo marginal del artículo 383 marcado como
