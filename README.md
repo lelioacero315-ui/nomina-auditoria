@@ -314,8 +314,8 @@ prueba de coincidencia exacta al peso. La ganadora reproduce 26 de las 32:
 El concepto 108 entra por lo acumulado, y por el **derecho causado** cuando el servidor no
 disfrutó vacaciones. Los conceptos 104, 106, 111 y 114 entran por su **parámetro** —monto fijo por doce,
 tramo de antigüedad por doce, 50 % del básico—, no por lo acumulado, porque la prima
-cubre de diciembre del año anterior a noviembre del actual y el histórico rara vez tiene
-esos doce meses. El 110 y el 108 entran por el acumulado real.
+se liquida sobre el año civil y el histórico rara vez tiene sus doce meses: la corrida de
+diciembre es justamente la que se audita. El 110 y el 108 entran por el acumulado real.
 
 Los conceptos 117 (100 % del básico en junio) y 112 (35 %) **no son factores**. Si se
 activan en las casillas, el cuadre de los 26 se desarma por completo. Esa verificación se
@@ -349,7 +349,7 @@ Cada una se cumple sin una sola excepción: **798 verificaciones, cero descuadre
 |---|---|---|
 | 104 | monto fijo de $293.932 al mes | igual para todos sin importar el salario |
 | 106 | monto fijo de $254.996 al mes | misma mecánica |
-| 111 | escala discreta del básico: 0 % / 3,20 % / 7 % / 9 % / 12 % | mensual; 28 de 32 en el 12 % |
+| 111 | **prima de antigüedad**: 7 % / 9 % / 12 % del básico | mensual; cero antes del cuarto año de servicio |
 | 114 | 50,00 % exacto del básico | esporádico, por aniversario |
 | 117 | 100,00 % exacto del básico | una sola vez al año, en junio |
 | 112 | 35,00 % exacto del básico | una sola vez al año, en junio |
@@ -388,9 +388,278 @@ rezagado un par de meses después de un cambio, mientras el concepto 101 ya vien
 antes de reportar una fila como "fuera de la escala", compárela contra el 101. Se verificó
 que ese rezago no se propaga a la prima de navidad. La segunda: al Gobernador el 7 % no se
 le aplicó en abril sino en **octubre**, con un retroactivo de $9.869.507 en el concepto
-146, probablemente porque su salario depende de los límites máximos del Decreto 0323 de
-2026 del Gobierno Nacional y ese trámite va por aparte. Ese retroactivo cae todo en un mes
-y mueve la base de retención de octubre de manera brusca.
+146, porque su salario lo fija la Ordenanza 009 de 2026 de la Asamblea Departamental, sancionada
+el 3 de septiembre. Ese retroactivo cae todo en un mes y mueve la base de retención de
+octubre de manera brusca.
+
+## La retención delata la base
+
+En Procedimiento 2 la retención es la base gravable por el porcentaje fijo, y esa
+operación se devuelve: lo retenido dividido entre la tarifa da la base sobre la que el
+sistema efectivamente liquidó. Y como la base sale de restarle a la prima la renta exenta,
+**nunca puede ser mayor que la prima**. Si lo es, el sistema retuvo sobre un valor y pagó
+otro.
+
+La regla no necesita umbral calibrado: basta con que la base implícita supere a la prima
+pagada por más de un 1 %, margen que absorbe el redondeo de la tarifa del PDF. Sobre los
+221 servidores de la corrida de prima de diciembre de 2026 marca uno solo.
+
+**Caso verificado.** Una servidora con asignación básica de $9.269.089 y **360 días
+reconocidos en el propio PDF** recibió una prima de $1.376.096, el 14,8 % de un mes de
+salario. Le retuvieron $427.000 al 5,71 %, que corresponden a una base de $7.478.109 y por
+tanto a una prima del orden de $9.970.811. Sobre lo que de verdad le pagaron, la retención
+habría sido de $59.000. Su cupo de renta exenta tenía saldo de sobra —$18,7 millones—, de
+modo que la exención no explica nada. La prima que le corresponde por los factores del
+artículo 33 es de $9.521.751: faltan **$8.145.655**.
+
+No se debe confundir con el servidor que tiene el cupo de renta exenta agotado: ese liquida
+sin exención y su base coincide con la prima, que es el otro hallazgo y lo marca el
+diagnóstico de retención. Sin esa distinción la regla produce seis falsos positivos.
+
+## El concepto 121
+
+Quedó identificado al peso: es el **retroactivo de los gastos de representación**, el
+gemelo del concepto 146, que es el retroactivo del sueldo básico.
+
+Aparece una sola vez en toda la vigencia 2026 —en la nómina de octubre del único servidor
+que devenga gastos de representación— y no aparece nunca en trabajadores oficiales. La
+cuenta cierra sola:
+
+| | |
+|---|---|
+| Concepto 102 en septiembre | $823.624 |
+| Concepto 102 en octubre | $881.278 (+7,0000 %, el incremento del Decreto 0077) |
+| Diferencia mensual | $57.654 |
+| Meses de retroactividad, leídos del 146 | $9.869.507 ÷ $1.193.892 = 8,26667 |
+| $57.654 × 8,26667 | **$476.606,39** |
+| Concepto 121 pagado | **$476.606** |
+
+Treinta y nueve centavos, que es el redondeo al peso.
+
+Como los gastos de representación son factor de la prima de navidad por el literal c del
+artículo 33 del Decreto 1045 de 1978, su retroactivo lo es también. Los dos entran marcados
+por defecto. En el único servidor que los devenga, activarlos cierra $754.000 de una
+diferencia de $960.882.
+
+## El período de la prima es el año civil
+
+**Corrección a una versión anterior de esta aplicación.** Hasta la v5.21 el período se
+tomaba del 1º de diciembre del año anterior al 30 de noviembre del actual. Está mal, y el
+error venía de confundir dos cosas que el artículo 32 del Decreto 1045 de 1978 trae en la
+misma frase:
+
+- El **salario** con que se liquida es el del cargo desempeñado **a 30 de noviembre**. Esa
+  fecha fija la base, no el período.
+- La **proporcionalidad** corre sobre el **año civil**: *«cuando el empleado público o
+  trabajador oficial no hubiere servido durante todo el año civil, tendrá derecho a la
+  prima en proporción al tiempo laborado»*. El año civil va del 1º de enero al 31 de
+  diciembre, como lo ha reiterado Función Pública.
+
+Los datos lo confirmaban y no se leyó bien: Montaña Rodríguez aparece con **349 días**
+liquidados, que es 360 menos 11 de una novedad anterior. Con el corte en noviembre el tope
+habría sido 330. Y Porras Estrada y Pérez Torres traen **337 = 7 días de enero más 330 de
+febrero a diciembre**, lo que además fija la convención inclusiva del conteo.
+
+**La consecuencia práctica es grande: la prima se paga por anticipado.** Se liquida con el
+salario a 30 de noviembre y se paga en la primera quincena de diciembre, pero cubre hasta
+el 31. Al pagarla todavía faltan días por servir. Cuando el servidor termina el año, el
+anticipo coincide con lo causado y nadie se entera; cuando después toma licencia no
+remunerada o se retira, el anticipo queda por encima y hay que ajustar en la nómina de
+diciembre. Esa es la base del ajuste a tres servidores de diciembre de 2026.
+
+## Qué hay que cargar para revisar la prima
+
+1. En la pestaña **Histórico**, las nóminas mensuales de **enero a diciembre** del año
+   civil. Lo normal al auditar la corrida de diciembre es tener once: la de diciembre es
+   justamente la que se está revisando.
+2. Las corridas aparte del año, si las hay: prima de servicios, prima de vacaciones,
+   bonificaciones. Ahí es donde se causan la mayoría de los factores.
+3. De vuelta en la pestaña **Prima de navidad**, la corrida del concepto 113.
+
+El cupo de renta exenta de 790 UVT corre sobre la misma ventana —el año gravable— pero por
+otra norma: el artículo 206 numeral 10 del Estatuto Tributario. Las dos funciones quedaron
+separadas en el código justamente por eso.
+
+El aviso de la pestaña dice cuántas de las doce hay cargadas y cuántas corridas del año
+gravable hay para el cupo. Con menos meses de los debidos el saldo del cupo sale
+sobrestimado, y la aplicación puede dar por conforme una retención que no lo está.
+
+## El salario del Gobernador
+
+Lo fija la **Ordenanza 009 de 2026** de la Asamblea Departamental, aprobada el 26 de agosto
+y sancionada el 3 de septiembre de 2026, en $19.130.765 mensuales: asignación básica de
+$18.249.487 y gastos de representación de $881.278, conforme a los artículos 1º y 2º del
+Decreto Nacional 323 del 25 de marzo de 2026. Rige con efectos fiscales desde el 1º de
+enero de 2026 y deroga la Ordenanza 010 de 2005.
+
+Los dos valores coinciden al peso con la nómina. Y como la ordenanza se sancionó en
+septiembre, el incremento se aplicó en la corrida de octubre con retroactivo de 8,26667
+meses —ocho días de enero más febrero a septiembre—: $9.869.507 en el concepto 146 por el
+sueldo y $476.606 en el 121 por los gastos de representación.
+
+Por eso él es el único de los 226 empleados públicos que no subió 7 % en abril: su salario
+no lo fija el Decreto 0077 sino la ordenanza, que tuvo que surtir sus dos debates.
+
+## El concepto 111 es la prima de antigüedad
+
+La convención la concede **a partir del cuarto año de servicio**. Quien no lo ha cumplido
+no la devenga, y su tramo en cero es correcto: no es un defecto de parametrización. En la
+planta de 2026 hay un servidor en esa situación.
+
+La escala observada en las 314 liquidaciones que traen el concepto, en meses completos y
+parciales, es de **7 %, 9 % y 12 %** del salario básico. Veintiocho servidores en el 12 %,
+dos en el 9 %, uno en el 7 % y uno en cero.
+
+**Corrección.** En una revisión anterior de este proyecto se reportó un tramo del 3,20 %.
+No existe. Salió de leer un mes parcial contra el salario completo, y quedó retirado de la
+aplicación, del libro de la prima y de la huella de conceptos.
+
+Esto además cerró el último caso grande de la prima de navidad. El servidor sin prima de
+antigüedad no tiene par de su mismo tramo del cual tomar el derecho al concepto 108, y por
+eso quedaba abierto en $231.943. La salida: la prima de vacaciones lleva la prima de
+antigüedad adentro, de modo que dividiéndola por (1 + tramo) queda un coeficiente
+comparable entre tramos distintos. Con el coeficiente de sus dos compañeros de igual
+salario **queda en $1.390**.
+
+## Prima de navidad de empleados públicos
+
+Aquí la norma sí resuelve cuáles son los factores: el artículo 33 del Decreto 1045 de 1978
+trae una lista cerrada, literales a) a g). Lo que falta es a qué prototipo de KACTUS
+pertenece cada uno.
+
+**No se puede reproducir la prima sumando lo pagado, y la razón es la misma de oficiales.**
+Cincuenta y dos servidores comparten la razón exacta **1,1192386** entre su prima y su
+salario proporcional, y sus factores acumulados en las once nóminas van desde **cero** hasta
+**$11.826.856**. Patiño Arbeláez y Ortiz Camargo no tienen un peso pagado y reciben la misma
+razón que compañeros con once millones. Si la prima se armara con lo pagado, esas razones
+tendrían que diferir; son idénticas a siete decimales. La doceava implícita de 0,1192386
+corresponde a una base de factores de **1,43087 veces el salario básico**.
+
+**La prueba que sí funciona es la razón.** La prima dividida por el salario proporcional a
+los días del PDF cae, en los 220 servidores conformes, entre **1,020833 y 1,204644**. Es una
+banda estrecha y se sostiene en toda la planta.
+
+La aplicación la aplica en dos niveles, y no hay que mezclarlos. El **piso de 1,000000 es
+normativo**: el artículo 32 pone el salario como primer sumando de la prima, de modo que una
+razón menor es imposible y es hallazgo sin discusión. La **banda es apenas empírica**: quedar
+por debajo de ella sin bajar de 1,00 no es error, son los servidores que todavía no han
+causado todos los factores. La primera versión de la regla marcaba ocho en rojo por ese
+descuido; ahora los primeros van como hallazgo y los segundos como nota informativa.
+
+Sobre los 221 marca **uno solo**: Díaz Trujillo Sandra Patricia, con razón 0,148461. La
+retención lo confirma por un camino independiente, y el detalle está en la sección siguiente.
+El faltante está entre $8,1 y $9,0 millones según la referencia que se tome, y la cifra que
+arroja su propia retención, $9.970.811, cae justo en la mitad.
+
+**Seis servidores tienen razón 1,000000 exacta y están bien liquidados**: González Cely,
+Horta Chaparro, Martínez Montaño, Figueroa Quiroga, Pérez Ardila y Medina Ángel, con 138 a
+160 días reconocidos y cuatro o cinco meses en nómina. No han causado prima de servicios ni
+de vacaciones, que exigen completar el año, de modo que su base de factores es cero y su
+prima es el salario proporcional puro.
+
+**Lo que falta para cerrar públicos cifra por cifra:** la corrida ordinaria de prima de
+servicios —el concepto 110 solo aparece en liquidaciones definitivas— y la nómina de
+diciembre de 2025. Sin ellas, la prueba de la razón es lo que hay, y alcanza para auditar.
+
+## Devengo o deducción: lo dice el código, no la columna
+
+El parser traía **dos listas enumeradas** de códigos de deducción, una en el validador de
+cuadre y otra en el lector del PDF, las dos con los mismos 43 códigos. El inventario real
+de las veintitrés corridas de 2026 tiene **54**, y los once que faltaban —511, 527, 529,
+538, 539, 541, 615, 616, 821, 825 y 833— hacían que sus valores se sumaran como devengos.
+
+Eso producía un **falso «cruce de datos»**. La firma del error era inconfundible una vez
+vista: el exceso en devengados coincidía **al peso** con el faltante en deducciones, porque
+era el mismo valor contado del lado equivocado. El caso que lo destapó fueron tres
+trabajadores oficiales que todos los meses traen los conceptos 825 y 833: Peña Soler con
+$50.000 del 833, y Rojas Salamanca y Fonseca Díaz con $1.540.987 y $1.140.293 del 825.
+
+**La regla que reemplaza a las listas no es una lista más larga**, que volvería a quedarse
+corta con el próximo código nuevo, sino la estructura del plan de conceptos de KACTUS: todo
+código menor que 500 es devengo y todo código de 500 en adelante es deducción. Verificado en
+**3.357 liquidaciones con 89 códigos distintos y ni un solo caso ambiguo**.
+
+El inventario enumerado se conservó, pero con otro oficio: ya no clasifica, solo avisa
+cuando aparece un código que no se había visto antes.
+
+**El diagnóstico ahora distingue dos averías que antes se confundían.** Cuando el exceso en
+devengados es exactamente el faltante en deducciones, el neto está bien y lo que falla es la
+clasificación de un concepto: la tabla lo marca como *clasificación*. Cuando el neto tampoco
+cuadra, sí hay un bloque mal partido porque un encabezado no se reconoció: se marca como
+*encabezado*. Son dos problemas distintos y mandan a buscar a sitios distintos; el mensaje
+anterior acusaba siempre el segundo.
+
+Tras la corrección, las 3.357 liquidaciones de 2026 quedan con **un solo descuadre**, que es
+una deducción de $107.500 que el extractor de Python no capturó en la nómina de mayo.
+
+## Sin porcentaje certificado rige el Procedimiento 1
+
+La aplicación mostraba un guion en la columna de método cuando el PDF no traía porcentaje
+fijo en el campo CANTIDAD del concepto 513, y eso se leía como *«este servidor no tiene
+procedimiento»*, que es falso. El **artículo 385 del Estatuto Tributario** llama al
+Procedimiento 1 **«primera opción frente a la retención»**: rige mientras el agente
+retenedor no haya optado por el Procedimiento 2 y certificado un porcentaje fijo, y se
+liquida mes a mes con la tabla del artículo 383.
+
+Ahora la columna muestra el **tramo marginal** en que cae la base, marcado como derivado:
+`P1 · 19% (por defecto)`. Y la nota del diagnóstico explica de dónde sale y recuerda que la
+tabla es marginal: se aplica sobre el excedente de cada rango, no sobre la base completa.
+
+Tramos con la UVT de 2026 en $52.374: hasta 95 UVT ($4.975.530) no hay retención; de ahí a
+150 UVT el 19 %; a 360 el 28 %; a 640 el 33 %; a 945 el 35 %; a 2.300 el 37 %; por encima el
+39 %.
+
+**La tarifa marginal no es la tarifa efectiva.** Hernández Amado cae en el tramo del 28 %,
+pero el 28 % se aplica únicamente al excedente sobre 150 UVT y se le suman 10 UVT fijas que
+arrastra del renglón anterior: (170,24 − 150) × 28 % + 10 = 15,67 UVT, que sobre su base de
+$8.916.053 son **$821.000**, o sea el 9,2 %. Quien aplique el 28 % plano le retiene tres
+veces de más. Por eso la columna va rotulada como tarifa *del tramo*.
+
+### No basta con que el servidor no tenga retención en los meses ordinarios
+
+Esta es la corrección de la v5.25, y cambia el tono del diagnóstico.
+
+En la v5.24 la nota cerraba sugiriendo *verificar si existe certificado de Procedimiento 2
+con porcentaje cero*, como si el hallazgo estuviera en duda. Está al revés. El Procedimiento 1
+es la regla; el 2 es la excepción, y existe solo si el agente retenedor optó por él y
+certificó un porcentaje fijo. Sin ese certificado a la vista, lo que rige es el 1, y la carga
+de exhibirlo es de quien sostenga lo contrario.
+
+De ahí se sigue lo que importa: **la tabla se liquida mes a mes**. Que un servidor nunca
+tenga retención en los meses ordinarios no lo exime del mes en que las vacaciones, la prima
+o una bonificación le empujan la base sobre las 95 UVT. Ese mes la retención se causa, y hay
+que calcularla. Que KACTUS no esté haciendo esa revisión mensual del umbral es,
+precisamente, el hallazgo.
+
+**Caso verificado — diciembre de 2026, trabajadores oficiales.** Dos servidores cruzaron el
+umbral por la liquidación de vacaciones y KACTUS no les practicó retención:
+
+| Servidor | Base gravable | UVT | Tramo | Corresponde | KACTUS | Diferencia |
+|---|---:|---:|---:|---:|---:|---:|
+| Hernández Amado Robinson | $8.916.053 | 170,24 | 28 % | $821.000 | $0 | **$821.000** |
+| Obando González Juan Antonio | $5.436.302 | 103,80 | 19 % | $88.000 | $0 | **$88.000** |
+
+Ninguno de los dos registra concepto 513 en las doce corridas de 2026, y su base nunca había
+pasado de 84,3 y 73,2 UVT: diciembre es el primer mes en que cruzan. Lo más probable es que
+no tengan procedimiento parametrizado y que el sistema, ante el campo vacío, simplemente no
+retenga. En la misma planta, Nossa Suárez sí tiene el Procedimiento 1 marcado —un 19 entero
+en el campo CANTIDAD— y en marzo, cuando su base subió a 134 UVT, KACTUS sí le retuvo. El
+sistema sabe hacerlo cuando el servidor está marcado.
+
+## Los prototipos y el cuadre son dos cosas distintas
+
+Conviene no confundirlas, porque se parecen y no lo son.
+
+El **cuadre** pregunta si la lectura del PDF quedó completa: suma todo lo capturado y lo
+compara contra la línea TOTAL IDENTIFICACION del bloque. Ahí entra **todo** concepto,
+incluidas libranzas y descuentos de terceros como el 825 y el 833, porque si no se suman el
+total no cuadra. Para eso sirve la regla de que todo código de 500 en adelante es deducción.
+
+Los **prototipos** preguntan otra cosa: qué conceptos forman cada base de cálculo. El
+Prototipo 102 arma la base de retención, el 101 el IBC de seguridad social y el 159 la base
+de parafiscales, y cada uno es una lista cerrada parametrizada en KACTUS. Un concepto como
+el 833 **no está en ninguno de los tres**, de modo que no entra en ninguna base: aparece
+únicamente en el total de deducciones del cuadre.
 
 ## Entregables
 
@@ -553,10 +822,15 @@ La versión también queda estampada en el pie de los documentos que se generan 
 INSTRUCCIONES del libro, de modo que de un informe ya entregado se puede saber con qué
 versión se produjo. Y queda en el archivo de respaldo.
 
-Versión actual: **v5.16**, del 3 de diciembre de 2026. Último cambio: en la prima de
-navidad de trabajadores oficiales el concepto 108 entra por el derecho causado cuando el
-servidor tiene vacaciones pendientes de liquidar, con lo que el modelo sube a 26
-reproducciones exactas sobre 32.
+Versión actual: **v5.25**, del 18 de diciembre de 2026. Último cambio: la nota del
+diagnóstico cuando no se practicó retención dejó de pedir que se *verifique* si hay
+certificado de Procedimiento 2, y pasa a decir lo que corresponde —que la tabla se liquida
+mes a mes, que el mes en que la base cruza las 95 UVT la retención se causa, y que sin
+certificado a la vista es un ajuste a practicar—.
+
+En la v5.24, del 17 de diciembre, sin porcentaje fijo certificado dejó de mostrarse un
+guion: la columna de método trae el tramo marginal del artículo 383 marcado como
+`P1 · 28% (por defecto)`.
 
 ## Parámetros de la vigencia
 
@@ -577,9 +851,8 @@ quien manda es la planilla o la planta.
   alimentación, y el que declare qué pagos no constituyen factor salarial, más el que
   sustente el 8,5 % de incremento frente al 7 % del decreto.
 - Cuatro servidores oficiales con vacaciones parciales quedan con diferencias de $20.901 a
-  $108.617 en la prima de navidad, y OBANDO GONZALEZ en $231.943 por no tener par del cual
-  tomar el derecho causado del concepto 108.
-- La maestra de conceptos de KACTUS: 19 de los 28 códigos de devengo de empleados públicos
+  $108.617 en la prima de navidad. Los otros dos quedan en $86 y $1.390.
+- La maestra de conceptos de KACTUS: 18 de los 28 códigos de devengo de empleados públicos
   siguen sin confirmar, y los de oficiales tampoco tienen nombre.
 
 ## Advertencia
